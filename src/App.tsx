@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode, useState } from 'react';
+import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from 'react';
 import { SidebarShell, type NavSection } from '@/components/layout/SidebarShell';
 import {
   CelebrationToast,
@@ -51,13 +51,28 @@ class ErrorBoundary extends Component<
 
 function AlgoCadenceApp() {
   const state = useAppState();
-  const [section, setSection] = useState<NavSection>('overview');
+  const [section, setSection] = useState<NavSection>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('resetConfirm') === '1' ? 'account' : 'overview';
+  });
+  const [emailResetVerified, setEmailResetVerified] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hasAuthRedirect =
+      window.location.hash.includes('access_token') || params.has('code');
+    return params.get('resetConfirm') === '1' && hasAuthRedirect;
+  });
   const [attemptModal, setAttemptModal] = useState<{
     open: boolean;
     slug: string | null;
     isRevision: boolean;
   }>({ open: false, slug: null, isRevision: false });
   const [celebration, setCelebration] = useState<CelebrationState | null>(null);
+
+  useEffect(() => {
+    if (emailResetVerified && state.user) {
+      setSection('account');
+    }
+  }, [emailResetVerified, state.user]);
 
   if (!state.authReady) {
     return (
@@ -183,6 +198,15 @@ function AlgoCadenceApp() {
           }
           onUpdateProfile={state.updateProfileSettings}
           onSyncLocalToCloud={state.syncLocalGuestToCloud}
+          onResetProgress={state.resetAllProgress}
+          initialResetDialogOpen={emailResetVerified}
+          emailLinkVerifiedForReset={emailResetVerified}
+          onClearResetConfirmUrl={() => {
+            setEmailResetVerified(false);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('resetConfirm');
+            window.history.replaceState({}, '', url.toString());
+          }}
         />
       )}
 

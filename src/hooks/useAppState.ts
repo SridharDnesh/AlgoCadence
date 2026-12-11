@@ -10,6 +10,7 @@ import {
   fetchFriendsLeaderboard,
   recordCloudAttempt,
   rescheduleCloudRevision,
+  resetCloudProgress,
   updateCloudProfile,
   type CloudProfile,
   type LeaderboardEntry,
@@ -489,6 +490,24 @@ export function useAppState() {
     return toUpload.length;
   }, [user, localData, activeAttempts, today, refreshCloud]);
 
+  const resetAllProgress = useCallback(async () => {
+    if (user && isCloudMode) {
+      await resetCloudProgress(user.id);
+      await refreshCloud(user);
+    }
+    await db.transaction(
+      'rw',
+      [db.problemAttempts, db.revisionSchedules, db.revisionHistory],
+      async () => {
+        await Promise.all([
+          db.problemAttempts.clear(),
+          db.revisionSchedules.clear(),
+          db.revisionHistory.clear(),
+        ]);
+      },
+    );
+  }, [user, isCloudMode, refreshCloud]);
+
   return {
     authReady,
     user,
@@ -510,6 +529,7 @@ export function useAppState() {
     rescheduleRevision,
     updateProfileSettings,
     syncLocalGuestToCloud,
+    resetAllProgress,
     refreshCloud: () => (user ? refreshCloud(user) : Promise.resolve()),
   };
 }

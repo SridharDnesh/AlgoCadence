@@ -7,6 +7,7 @@ import {
   Download,
   LogIn,
   LogOut,
+  RotateCcw,
   UserPlus,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +26,7 @@ import { repository } from '@/db/repository';
 import { downloadTextFile } from '@/lib/download';
 import { supabase } from '@/lib/supabase';
 import type { ThemeMode } from '@/types/domain';
+import { ResetProgressDialog } from './ResetProgressDialog';
 
 interface AccountPageProps {
   user: User | null;
@@ -44,6 +46,10 @@ interface AccountPageProps {
     }>,
   ) => Promise<void>;
   onSyncLocalToCloud: () => Promise<number>;
+  onResetProgress: () => Promise<void>;
+  initialResetDialogOpen?: boolean;
+  emailLinkVerifiedForReset?: boolean;
+  onClearResetConfirmUrl?: () => void;
 }
 
 const GOAL_OPTIONS = [1, 2, 3, 5];
@@ -82,6 +88,10 @@ export function AccountPage({
   onToggleTheme,
   onUpdateProfile,
   onSyncLocalToCloud,
+  onResetProgress,
+  initialResetDialogOpen = false,
+  emailLinkVerifiedForReset = false,
+  onClearResetConfirmUrl,
 }: AccountPageProps) {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
@@ -96,6 +106,13 @@ export function AccountPage({
   const [intervalsInput, setIntervalsInput] = useState(revisionIntervals.join(', '));
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [resetOpen, setResetOpen] = useState(initialResetDialogOpen);
+
+  useEffect(() => {
+    if (initialResetDialogOpen) {
+      setResetOpen(true);
+    }
+  }, [initialResetDialogOpen]);
 
   useEffect(() => {
     setEditName(profile?.displayName ?? '');
@@ -459,7 +476,7 @@ export function AccountPage({
               />
             </div>
 
-            <div className="border-t border-border pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
               <Button
                 size="sm"
                 variant="outline"
@@ -468,10 +485,33 @@ export function AccountPage({
                 <Download className="h-3.5 w-3.5" />
                 Export Local JSON Backup
               </Button>
+
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => setResetOpen(true)}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset Progress
+              </Button>
             </div>
           </CardContent>
         </Card>
       </div>
+
+      <ResetProgressDialog
+        open={resetOpen}
+        onOpenChange={(o) => {
+          setResetOpen(o);
+          if (!o) onClearResetConfirmUrl?.();
+        }}
+        user={user}
+        emailLinkVerified={emailLinkVerifiedForReset}
+        onConfirmReset={async () => {
+          await onResetProgress();
+          flash('Progress reset to zero.');
+        }}
+      />
     </div>
   );
 }

@@ -427,3 +427,30 @@ export async function fetchFriendsLeaderboard(): Promise<LeaderboardEntry[]> {
     xp: r.xp as number,
   }));
 }
+
+export async function resetCloudProgress(userId: string): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  const [attErrRes, schedErrRes] = await Promise.all([
+    supabase.from('problem_attempts').delete().eq('user_id', userId),
+    supabase.from('revision_schedules').delete().eq('user_id', userId),
+  ]);
+
+  if (attErrRes.error) throw attErrRes.error;
+  if (schedErrRes.error) throw schedErrRes.error;
+
+  const { error: profErr } = await supabase
+    .from('profiles')
+    .update({
+      current_streak: 0,
+      longest_streak: 0,
+      solved_count: 0,
+      mastered_count: 0,
+      xp: 0,
+      last_active_date: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId);
+
+  if (profErr) throw profErr;
+}
