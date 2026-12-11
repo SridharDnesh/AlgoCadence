@@ -1,12 +1,17 @@
 import { Component, type ErrorInfo, type ReactNode, useState } from 'react';
-import { DuolingoShell, type AppTab } from '@/components/layout/DuolingoShell';
+import { SidebarShell, type NavSection } from '@/components/layout/SidebarShell';
+import {
+  CelebrationToast,
+  type CelebrationState,
+} from '@/components/shared/CelebrationToast';
 import { Button } from '@/components/ui/button';
+import { AccountPage } from '@/features/account/AccountPage';
 import { FriendsPage } from '@/features/friends/FriendsPage';
-import { LearnPathPage } from '@/features/learn/LearnPathPage';
-import { QuickLogSheet } from '@/features/log/QuickLogSheet';
-import { ProfilePage } from '@/features/profile/ProfilePage';
+import { AttemptModal } from '@/features/log/AttemptModal';
+import { OverviewPage } from '@/features/overview/OverviewPage';
 import { ReviewPage } from '@/features/review/ReviewPage';
-import { useAppState } from '@/hooks/useAppState';
+import { RoadmapPage } from '@/features/roadmap/RoadmapPage';
+import { useAppState, type QuickLogInput } from '@/hooks/useAppState';
 import type { ProblemProgressSummary } from '@/types/domain';
 
 class ErrorBoundary extends Component<
@@ -30,12 +35,12 @@ class ErrorBoundary extends Component<
     if (this.state.hasError) {
       return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-background p-6 text-center text-foreground">
-          <h1 className="text-lg font-bold">Something went wrong</h1>
+          <h1 className="text-lg font-semibold">Something went wrong</h1>
           <p className="mt-2 max-w-md text-xs text-muted-foreground">
             {this.state.message}
           </p>
           <Button className="mt-4" onClick={() => window.location.reload()}>
-            Reload
+            Reload Application
           </Button>
         </div>
       );
@@ -46,101 +51,126 @@ class ErrorBoundary extends Component<
 
 function AlgoCadenceApp() {
   const state = useAppState();
-  const [tab, setTab] = useState<AppTab>('learn');
-  const [logModal, setLogModal] = useState<{
+  const [section, setSection] = useState<NavSection>('overview');
+  const [attemptModal, setAttemptModal] = useState<{
     open: boolean;
     slug: string | null;
     isRevision: boolean;
   }>({ open: false, slug: null, isRevision: false });
+  const [celebration, setCelebration] = useState<CelebrationState | null>(null);
 
   if (!state.authReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     );
   }
 
-  const openQuickLog = (summary: ProblemProgressSummary, isRevision: boolean) => {
-    setLogModal({
+  const openAttemptModal = (summary: ProblemProgressSummary, isRevision: boolean) => {
+    setAttemptModal({
       open: true,
       slug: summary.problem.slug,
       isRevision,
     });
   };
 
-  const targetSummary = logModal.slug
-    ? state.summaryBySlug.get(logModal.slug) ?? null
+  const handleLogSubmit = async (
+    input: QuickLogInput,
+    meta: { xpEarned: number; nextDays: number; isMastered: boolean },
+  ) => {
+    await state.logAttempt(input);
+    const title = state.summaryBySlug.get(input.problemSlug)?.problem.title ?? 'Attempt saved';
+    setCelebration({
+      title: meta.isMastered ? `${title} — Mastered!` : `${title} logged`,
+      subtitle: `Next review in ${meta.nextDays} day${meta.nextDays === 1 ? '' : 's'}`,
+      xpEarned: meta.xpEarned,
+      isSolved: input.outcome === 'Solved',
+    });
+    window.setTimeout(() => setCelebration(null), 3500);
+  };
+
+  const targetSummary = attemptModal.slug
+    ? state.summaryBySlug.get(attemptModal.slug) ?? null
     : null;
   const targetAttempts = targetSummary
     ? state.attemptsByProblem.get(targetSummary.problem.id) ?? []
     : [];
 
   return (
-    <DuolingoShell
-      activeTab={tab}
-      onSelectTab={setTab}
+    <SidebarShell
+      activeSection={section}
+      onNavigate={setSection}
       theme={state.theme}
       onToggleTheme={() =>
         state.setTheme(state.theme === 'dark' ? 'light' : 'dark')
       }
-      streak={state.streaks.currentStreak}
+      dueCount={state.overdueRevisions.length + state.dueTodayRevisions.length}
+      overdueCount={state.overdueRevisions.length}
+      currentStreak={state.streaks.currentStreak}
       activeToday={state.streaks.activeToday}
       xp={state.xp}
-      masteredCount={state.totalMastered}
-      todayCount={state.todaySolvedDistinct}
-      dailyGoal={state.dailyGoal}
-      dueReviewCount={
-        state.overdueRevisions.length + state.dueTodayRevisions.length
-      }
       isCloudMode={state.isCloudMode}
     >
       {state.cloudError && (
-        <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-400">
+        <div className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-400">
           Cloud sync note: {state.cloudError}
         </div>
       )}
 
-      {tab === 'learn' && (
-        <LearnPathPage
+      {section === 'overview' && (
+        <OverviewPage
           units={state.units}
+          allSummaries={state.allSummaries}
+          overdueRevisions={state.overdueRevisions}
+          dueTodayRevisions={state.dueTodayRevisions}
           continueTarget={state.continueTarget}
+          streaks={state.streaks}
+          xp={state.xp}
+          todaySolvedDistinct={state.todaySolvedDistinct}
+          dailyGoal={state.dailyGoal}
           totalSolved={state.totalSolved}
-          onOpenProblem={openQuickLog}
+          totalMastered={state.totalMastered}
+          byDifficulty={state.byDifficulty}
+          onStartAttempt={openAttemptModal}
+          onNavigate={setSection}
         />
       )}
 
-      {tab === 'review' && (
+      {section === 'roadmap' && (
+        <RoadmapPage
+          units={state.units}
+          totalSolved={state.totalSolved}
+          onStartAttempt={openAttemptModal}
+        />
+      )}
+
+      {section === 'review' && (
         <ReviewPage
           overdue={state.overdueRevisions}
           dueToday={state.dueTodayRevisions}
           upcoming={state.upcomingRevisions}
           today={state.today}
-          onStartRevision={(s) => openQuickLog(s, true)}
+          onStartRevision={(s) => openAttemptModal(s, true)}
           onReschedule={state.rescheduleRevision}
         />
       )}
 
-      {tab === 'friends' && (
+      {section === 'friends' && (
         <FriendsPage
           isCloudMode={state.isCloudMode}
           userId={state.user?.id ?? null}
           profile={state.profile}
           leaderboard={state.leaderboard}
-          totalSolved={state.totalSolved}
-          totalMastered={state.totalMastered}
-          streaks={state.streaks}
-          xp={state.xp}
-          byDifficulty={state.byDifficulty}
           onToggleLeaderboard={(enabled) =>
             state.updateProfileSettings({ showOnLeaderboard: enabled })
           }
-          onGoToProfile={() => setTab('profile')}
+          onGoToAccount={() => setSection('account')}
         />
       )}
 
-      {tab === 'profile' && (
-        <ProfilePage
+      {section === 'account' && (
+        <AccountPage
           user={state.user}
           profile={state.profile}
           isSupabaseConfigured={state.isSupabaseConfigured}
@@ -156,16 +186,18 @@ function AlgoCadenceApp() {
         />
       )}
 
-      <QuickLogSheet
-        open={logModal.open}
-        onOpenChange={(open) => setLogModal((prev) => ({ ...prev, open }))}
+      <AttemptModal
+        open={attemptModal.open}
+        onOpenChange={(open) => setAttemptModal((prev) => ({ ...prev, open }))}
         summary={targetSummary}
         pastAttempts={targetAttempts}
         revisionIntervals={state.revisionIntervals}
-        isRevisionMode={logModal.isRevision}
-        onSubmit={state.logAttempt}
+        isRevisionMode={attemptModal.isRevision}
+        onSubmit={handleLogSubmit}
       />
-    </DuolingoShell>
+
+      <CelebrationToast celebration={celebration} />
+    </SidebarShell>
   );
 }
 

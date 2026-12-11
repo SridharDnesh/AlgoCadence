@@ -1,18 +1,18 @@
-# AlgoCadence — Duolingo-Style DSA Learning App
+# AlgoCadence — Minimal DSA Learning Dashboard
 
-A clean, mobile-first, Duolingo-inspired DSA habit tracker for **NeetCode 150**, backed by **Supabase** (PostgreSQL + Auth + Row-Level Security) with offline/guest **IndexedDB** fallback.
+A clean, distraction-free, mobile-friendly DSA learning app for **NeetCode 150**, backed by **Supabase** (PostgreSQL + Google OAuth / Email Auth + Row-Level Security) with offline/guest **IndexedDB** fallback.
 
-Built for solving problems on **LeetCode** and logging your progress in 15 seconds from mobile or desktop—with spaced repetition, streaks, XP, and an opt-in **Friends & Family** streak board.
+Designed with a sleek Linear/Vercel dark-first interface and subtle animations: solve problems on **LeetCode**, log attempts in under 30 seconds from desktop or mobile, stay consistent with spaced repetition, and share streaks with friends and family.
 
 ---
 
-## Key Features
+## Features
 
-- **Learn Path (Duolingo-Style)**: All 18 NeetCode 150 topic units rendered as a clean vertical stepping-stone path with status colors, active "Start" indicator, and a top "Up Next" card.
-- **15-Second Quick Log**: Tap any problem → open on LeetCode → log outcome (`Solved` / `Partial` / `Stuck`), help level, confidence (`1–5`), minutes spent, and an optional quick note.
-- **Spaced Repetition (`Review` Tab)**: Automatically schedules reviews (`1 → 3 → 7 → 14 → 30` days), hides previous notes during active recall until revealed, and supports manual rescheduling.
-- **Friends & Family Circle (`Friends` Tab)**: Opt-in leaderboard sharing display name, streak, solved count, mastered count, and XP with friends and family.
-- **Cross-Device Cloud Sync (`Profile` Tab)**: Email/password accounts via **Supabase Auth** + PostgreSQL RLS, plus 1-click migration if you start in local guest mode.
+- **Overview**: Up Next CTA, Today's Focus queue, Roadmap Progress, Independent vs. Assisted solves, Streak & XP cards, Difficulty Breakdown, and Topic Progress across all 18 NeetCode 150 categories.
+- **Roadmap**: NeetCode 150 organized by topic or searchable list with difficulty/status filters and one-click LeetCode/NeetCode links.
+- **Review (Spaced Repetition)**: Active-recall review queue (`1 → 3 → 7 → 14 → 30` days), hidden previous notes until revealed, and manual rescheduling.
+- **Friends & Family**: Opt-in leaderboard sharing display name, streak, solved count, mastered count, and XP.
+- **Account & Cloud Sync**: One-click **Continue with Google** OAuth or email/password via Supabase Auth, plus local guest-to-cloud sync.
 
 ---
 
@@ -25,27 +25,18 @@ cp .env.example .env
 npm run dev
 ```
 
-### Database Schema
+### Google OAuth Setup in Supabase
 
-Apply [supabase/migrations/20261211_init.sql](supabase/migrations/20261211_init.sql) to your Supabase project. It creates:
-- `public.profiles` (user preferences, streak/XP summary, opt-in `show_on_leaderboard`)
-- `public.problem_attempts` (per-user attempt history with RLS)
-- `public.revision_schedules` (unique `(user_id, problem_slug)` spaced repetition schedule with RLS)
-
----
-
-## Deployment (Vercel / Netlify / Cloudflare Pages)
-
-1. Push this repository to GitHub (`https://github.com/SridharDnesh/AlgoCadence.git`).
-2. Import the repo in **Vercel** (framework preset: **Vite**, build command: `npm run build`, output directory: `dist`).
-3. Add environment variables in Vercel Project Settings:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_PUBLISHABLE_KEY`
-4. In Supabase Dashboard → **Authentication → URL Configuration**, set your deployed Vercel URL as the **Site URL** and add it to **Redirect URLs** so sign-up confirmation links work seamlessly on mobile.
+1. Create a Web OAuth Client ID in Google Cloud Console (**Auth Platform → Clients**).
+2. Add your Supabase callback URL under **Authorized redirect URIs**:
+   `https://svdkfyndhzstfqzfjlvm.supabase.co/auth/v1/callback`
+3. Add your local (`http://localhost:5173`) and deployed Vercel URLs under **Authorized JavaScript origins**.
+4. Paste the Google **Client ID** and **Client Secret** into Supabase Dashboard → **Authentication → Providers → Google**.
+5. In Supabase → **Authentication → URL Configuration**, set your deployed URL as **Site URL** and add it to **Redirect URLs**.
 
 ---
 
-## Testing & Verification
+## Testing & Build
 
 ```bash
 npx tsc --noEmit

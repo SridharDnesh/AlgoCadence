@@ -12,7 +12,7 @@ import {
 } from '@/components/shared/StatusBadges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
 import { addDaysLocal } from '@/domain/dates';
@@ -43,91 +43,123 @@ export function ReviewPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold tracking-tight">Spaced Repetition</h1>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Active recall keeps patterns sharp. Past notes stay hidden until you reveal them.
+        <h1 className="text-2xl font-semibold tracking-tight">Revision Queue</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Spaced repetition active recall. Previous notes stay hidden until you reveal them.
         </p>
       </div>
 
-      {/* Due Now Section */}
+      {/* Summary Strip */}
+      <div className="grid grid-cols-3 gap-3">
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">Overdue</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-rose-500">
+              {overdue.length}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">Due Today</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-amber-500">
+              {dueToday.length}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">Upcoming</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-sky-500">
+              {upcoming.length}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Due Now */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold">Due Now ({dueNow.length})</h2>
-        </div>
+        <h2 className="text-sm font-semibold text-foreground">
+          Due Now ({dueNow.length})
+        </h2>
 
         {dueNow.length === 0 ? (
           <EmptyState
             icon={<CheckCircle2 className="h-5 w-5 text-emerald-500" />}
-            title="All caught up!"
-            description="No reviews due today. Complete new problems on your Learn path to keep your queue active."
+            title="All caught up"
+            description="No overdue or scheduled reviews today. New attempts enter the 1-day review queue automatically."
           />
         ) : (
-          <div className="space-y-2.5">
-            {dueNow.map((item) => (
-              <ReviewCard
-                key={item.problem.id}
-                item={item}
-                today={today}
-                isRescheduling={rescheduleSlug === item.problem.slug}
-                customDate={customDate}
-                onToggleReschedule={() => {
-                  setRescheduleSlug((prev) =>
-                    prev === item.problem.slug ? null : item.problem.slug,
-                  );
-                  setCustomDate(item.nextRevisionDate ?? today);
-                }}
-                onCustomDateChange={setCustomDate}
-                onApplyReschedule={async (d) => {
-                  await onReschedule(item.problem.slug, d);
-                  setRescheduleSlug(null);
-                }}
-                onStart={() => onStartRevision(item)}
-              />
-            ))}
-          </div>
+          <Card>
+            <div className="divide-y divide-border/60">
+              {dueNow.map((item) => (
+                <ReviewRow
+                  key={item.problem.id}
+                  item={item}
+                  today={today}
+                  isRescheduling={rescheduleSlug === item.problem.slug}
+                  customDate={customDate}
+                  onToggleReschedule={() => {
+                    setRescheduleSlug((prev) =>
+                      prev === item.problem.slug ? null : item.problem.slug,
+                    );
+                    setCustomDate(item.nextRevisionDate ?? today);
+                  }}
+                  onCustomDateChange={setCustomDate}
+                  onApplyReschedule={async (d) => {
+                    await onReschedule(item.problem.slug, d);
+                    setRescheduleSlug(null);
+                  }}
+                  onStart={() => onStartRevision(item)}
+                />
+              ))}
+            </div>
+          </Card>
         )}
       </section>
 
-      {/* Upcoming Section */}
+      {/* Upcoming */}
       <section className="space-y-3">
-        <h2 className="text-sm font-bold text-muted-foreground">
+        <h2 className="text-sm font-semibold text-muted-foreground">
           Upcoming ({upcoming.length})
         </h2>
         {upcoming.length === 0 ? (
           <Card className="p-4 text-xs text-muted-foreground">
-            Log an attempt on any problem to schedule its first 1-day review.
+            Log an attempt on any problem to start its spaced repetition schedule.
           </Card>
         ) : (
-          <div className="space-y-2">
-            {upcoming.slice(0, 15).map((item) => (
-              <ReviewCard
-                key={item.problem.id}
-                item={item}
-                today={today}
-                isRescheduling={rescheduleSlug === item.problem.slug}
-                customDate={customDate}
-                onToggleReschedule={() => {
-                  setRescheduleSlug((prev) =>
-                    prev === item.problem.slug ? null : item.problem.slug,
-                  );
-                  setCustomDate(item.nextRevisionDate ?? today);
-                }}
-                onCustomDateChange={setCustomDate}
-                onApplyReschedule={async (d) => {
-                  await onReschedule(item.problem.slug, d);
-                  setRescheduleSlug(null);
-                }}
-                onStart={() => onStartRevision(item)}
-              />
-            ))}
-          </div>
+          <Card>
+            <div className="divide-y divide-border/60">
+              {upcoming.slice(0, 20).map((item) => (
+                <ReviewRow
+                  key={item.problem.id}
+                  item={item}
+                  today={today}
+                  isRescheduling={rescheduleSlug === item.problem.slug}
+                  customDate={customDate}
+                  onToggleReschedule={() => {
+                    setRescheduleSlug((prev) =>
+                      prev === item.problem.slug ? null : item.problem.slug,
+                    );
+                    setCustomDate(item.nextRevisionDate ?? today);
+                  }}
+                  onCustomDateChange={setCustomDate}
+                  onApplyReschedule={async (d) => {
+                    await onReschedule(item.problem.slug, d);
+                    setRescheduleSlug(null);
+                  }}
+                  onStart={() => onStartRevision(item)}
+                />
+              ))}
+            </div>
+          </Card>
         )}
       </section>
     </div>
   );
 }
 
-function ReviewCard({
+function ReviewRow({
   item,
   today,
   isRescheduling,
@@ -147,11 +179,11 @@ function ReviewCard({
   onStart: () => void;
 }) {
   return (
-    <Card className="space-y-2.5 rounded-2xl p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-2.5 px-4 py-3 transition-colors hover:bg-accent/20">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-bold text-foreground">
+            <span className="text-sm font-medium text-foreground">
               {item.problem.title}
             </span>
             <DifficultyBadge difficulty={item.problem.difficulty} />
@@ -180,29 +212,31 @@ function ReviewCard({
             aria-label="Reschedule"
           >
             <Calendar className="h-3.5 w-3.5" />
+            Reschedule
           </Button>
-          <Button size="sm" variant="outline" className="rounded-xl" asChild>
+          <Button size="sm" variant="outline" asChild>
             <a
               href={item.problem.leetcodeUrl}
               target="_blank"
               rel="noopener noreferrer"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
+              LeetCode <ExternalLink className="h-3 w-3" />
             </a>
           </Button>
           <Button
             size="sm"
+            className="transition-transform active:scale-95"
             onClick={onStart}
-            className="rounded-xl bg-emerald-500 font-bold text-white shadow-[0_3px_0_0_#047857] hover:bg-emerald-400 active:translate-y-0.5 active:shadow-none"
           >
-            <Play className="h-3.5 w-3.5 fill-current" />
+            <Play className="h-3.5 w-3.5" />
             Revise
           </Button>
         </div>
       </div>
 
       {isRescheduling && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/40 p-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 p-2.5 text-xs">
+          <span className="text-muted-foreground">Move to:</span>
           <Button
             size="sm"
             variant="outline"
@@ -230,10 +264,10 @@ function ReviewCard({
             className="h-7 px-2.5 text-xs"
             onClick={() => void onApplyReschedule(customDate)}
           >
-            Move
+            Apply
           </Button>
         </div>
       )}
-    </Card>
+    </div>
   );
 }
