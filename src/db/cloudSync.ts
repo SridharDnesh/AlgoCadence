@@ -1,0 +1,429 @@
+import type { User } from '@supabase/supabase-js';
+import { getTodayLocalDate } from '@/domain/dates';
+import { computeNextRevision, deriveProblemStatus } from '@/domain/srs';
+import { computeStreaks } from '@/domain/streaks';
+import { computeTotalXp } from '@/domain/xp';
+import { supabase } from '@/lib/supabase';
+import type {
+  AssistanceLevel,
+  AttemptOutcome,
+  ConfidenceRating,
+  ProblemAttempt,
+  RevisionSchedule,
+} from '@/types/domain';
+
+export interface CloudProfile {
+  id: string;
+  displayName: string;
+  dailyGoal: number;
+  showOnLeaderboard: boolean;
+  currentStreak: number;
+  longestStreak: number;
+  solvedCount: number;
+  masteredCount: number;
+  xp: number;
+  lastActiveDate: string | null;
+  revisionIntervals: number[];
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  displayName: string;
+  currentStreak: number;
+  longestStreak: number;
+  solvedCount: number;
+  masteredCount: number;
+  xp: number;
+}
+
+interface DbProfileRow {
+  id: string;
+  display_name: string;
+  daily_goal: number;
+  show_on_leaderboard: boolean;
+  current_streak: number;
+  longest_streak: number;
+  solved_count: number;
+  mastered_count: number;
+  xp: number;
+  last_active_date: string | null;
+  revision_intervals: number[];
+}
+
+interface DbAttemptRow {
+  id: string;
+  user_id: string;
+  problem_slug: string;
+  attempted_at: string;
+  local_date: string;
+  time_spent_minutes: number;
+  outcome: AttemptOutcome;
+  assistance_level: AssistanceLevel;
+  confidence: ConfidenceRating;
+  short_note: string;
+  is_revision_attempt: boolean;
+  revealed_previous_solution: boolean;
+}
+
+interface DbScheduleRow {
+  id: string;
+  user_id: string;
+  problem_slug: string;
+  status: 'active' | 'mastered_maintenance' | 'paused';
+  interval_index: number;
+  current_interval_days: number;
+  next_revision_date: string;
+  last_reviewed_date: string;
+  consecutive_success_count: number;
+  reset_count: number;
+  updated_at: string;
+}
+
+function mapProfile(row: DbProfileRow): CloudProfile {
+  return {
+    id: row.id,
+    displayName: row.display_name,
+    dailyGoal: row.daily_goal,
+    showOnLeaderboard: row.show_on_leaderboard,
+    currentStreak: row.current_streak,
+    longestStreak: row.longest_streak,
+    solvedCount: row.solved_count,
+    masteredCount: row.mastered_count,
+    xp: row.xp,
+    lastActiveDate: row.last_active_date,
+    revisionIntervals:
+      row.revision_intervals?.length > 0 ? row.revision_intervals : [1, 3, 7, 14, 30],
+  };
+}
+
+function mapAttempt(row: DbAttemptRow): ProblemAttempt {
+  return {
+    id: row.id,
+    problemId: `prob-${row.problem_slug}`,
+    attemptedAt: row.attempted_at,
+    localDate: row.local_date,
+    timeSpentMinutes: row.time_spent_minutes,
+    outcome: row.outcome,
+    assistanceLevel: row.assistance_level,
+    confidence: row.confidence,
+    weaknessTagIds: [],
+    shortNote: row.short_note ?? '',
+    isRevisionAttempt: row.is_revision_attempt,
+    revealedPreviousSolution: row.revealed_previous_solution,
+  };
+}
+
+function mapSchedule(row: DbScheduleRow): RevisionSchedule {
+  return {
+    id: row.id,
+    problemId: `prob-${row.problem_slug}`,
+    status: row.status,
+    intervalIndex: row.interval_index,
+    currentIntervalDays: row.current_interval_days,
+    nextRevisionDate: row.next_revision_date,
+    lastReviewedDate: row.last_reviewed_date,
+    consecutiveSuccessCount: row.consecutive_success_count,
+    resetCount: row.reset_count,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function ensureCloudProfile(user: User): Promise<CloudProfile> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (fetchError) throw fetchError;
+  if (existing) return mapProfile(existing as DbProfileRow);
+
+  const metaName =
+    typeof user.user_metadata?.display_name === 'string'
+      ? user.user_metadata.display_name.trim()
+      : '';
+  const fallbackName = metaName || user.email?.split('@')[0] || 'Learner';
+
+  const { data: created, error: insertError } = await supabase
+    .from('profiles')
+    .insert({
+      id: user.id,
+      display_name: fallbackName,
+      daily_goal: 1,
+      show_on_leaderboard: false,
+      revision_intervals: [1, 3, 7, 14, 30],
+    })
+    .select('*')
+    .single();
+
+  if (insertError) throw insertError;
+  return mapProfile(created as DbProfileRow);
+}
+
+export async function fetchCloudSnapshot(user: User): Promise<{
+  profile: CloudProfile;
+  attempts: ProblemAttempt[];
+  schedules: RevisionSchedule[];
+}> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  const profile = await ensureCloudProfile(user);
+
+  const [attemptsRes, schedulesRes] = await Promise.all([
+    supabase
+      .from('problem_attempts')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('attempted_at', { ascending: true }),
+    supabase.from('revision_schedules').select('*').eq('user_id', user.id),
+  ]);
+
+  if (attemptsRes.error) throw attemptsRes.error;
+  if (schedulesRes.error) throw schedulesRes.error;
+
+  return {
+    profile,
+    attempts: (attemptsRes.data as DbAttemptRow[]).map(mapAttempt),
+    schedules: (schedulesRes.data as DbScheduleRow[]).map(mapSchedule),
+  };
+}
+
+export function computeSummaryStatsForProfile(
+  attempts: ProblemAttempt[],
+  schedules: RevisionSchedule[],
+  todayLocalDate: string,
+): {
+  currentStreak: number;
+  longestStreak: number;
+  solvedCount: number;
+  masteredCount: number;
+  xp: number;
+  lastActiveDate: string | null;
+} {
+  const streaks = computeStreaks(attempts, todayLocalDate);
+  const xp = computeTotalXp(attempts);
+
+  const byProblem = new Map<string, ProblemAttempt[]>();
+  for (const a of attempts) {
+    const arr = byProblem.get(a.problemId) ?? [];
+    arr.push(a);
+    byProblem.set(a.problemId, arr);
+  }
+  const schedByProblem = new Map(schedules.map((s) => [s.problemId, s]));
+
+  let solvedCount = 0;
+  let masteredCount = 0;
+  for (const [problemId, probAttempts] of byProblem.entries()) {
+    const { status } = deriveProblemStatus(
+      probAttempts,
+      schedByProblem.get(problemId) ?? null,
+    );
+    if (status === 'Mastered') {
+      masteredCount += 1;
+      solvedCount += 1;
+    } else if (status === 'Solved' || status === 'Learning') {
+      solvedCount += 1;
+    }
+  }
+
+  const lastActiveDate =
+    attempts.length > 0
+      ? [...attempts]
+          .map((a) => a.localDate)
+          .sort()
+          .pop() ?? null
+      : null;
+
+  return {
+    currentStreak: streaks.currentStreak,
+    longestStreak: streaks.longestStreak,
+    solvedCount,
+    masteredCount,
+    xp,
+    lastActiveDate,
+  };
+}
+
+export async function recordCloudAttempt(params: {
+  userId: string;
+  problemSlug: string;
+  timeSpentMinutes: number;
+  outcome: AttemptOutcome;
+  assistanceLevel: AssistanceLevel;
+  confidence: ConfidenceRating;
+  shortNote: string;
+  isRevisionAttempt: boolean;
+  revealedPreviousSolution: boolean;
+  currentSchedule: RevisionSchedule | null;
+  revisionIntervals: number[];
+  existingAttempts: ProblemAttempt[];
+  existingSchedules: RevisionSchedule[];
+}): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const localDate = getTodayLocalDate(now);
+  const problemId = `prob-${params.problemSlug}`;
+
+  const { nextSchedule } = computeNextRevision({
+    problemId,
+    localDate,
+    outcome: params.outcome,
+    assistanceLevel: params.assistanceLevel,
+    confidence: params.confidence,
+    currentSchedule: params.currentSchedule,
+    intervalsDays: params.revisionIntervals,
+    masteryCriteria: {
+      minConfidence: 4,
+      requireIndependent: true,
+      maintenanceIntervalDays: 30,
+    },
+    nowIso,
+    shortNote: params.shortNote,
+  });
+
+  const { data: insertedAttempt, error: attErr } = await supabase
+    .from('problem_attempts')
+    .insert({
+      user_id: params.userId,
+      problem_slug: params.problemSlug,
+      attempted_at: nowIso,
+      local_date: localDate,
+      time_spent_minutes: Math.max(0, Math.round(params.timeSpentMinutes)),
+      outcome: params.outcome,
+      assistance_level: params.assistanceLevel,
+      confidence: params.confidence,
+      short_note: params.shortNote.trim(),
+      is_revision_attempt: params.isRevisionAttempt,
+      revealed_previous_solution: params.revealedPreviousSolution,
+    })
+    .select('*')
+    .single();
+
+  if (attErr) throw attErr;
+
+  const { data: upsertedSchedule, error: schedErr } = await supabase
+    .from('revision_schedules')
+    .upsert(
+      {
+        user_id: params.userId,
+        problem_slug: params.problemSlug,
+        status: nextSchedule.status,
+        interval_index: nextSchedule.intervalIndex,
+        current_interval_days: nextSchedule.currentIntervalDays,
+        next_revision_date: nextSchedule.nextRevisionDate,
+        last_reviewed_date: nextSchedule.lastReviewedDate,
+        consecutive_success_count: nextSchedule.consecutiveSuccessCount,
+        reset_count: nextSchedule.resetCount,
+        updated_at: nowIso,
+      },
+      { onConflict: 'user_id,problem_slug' },
+    )
+    .select('*')
+    .single();
+
+  if (schedErr) throw schedErr;
+
+  const newAttempts = [
+    ...params.existingAttempts,
+    mapAttempt(insertedAttempt as DbAttemptRow),
+  ];
+  const mappedSched = mapSchedule(upsertedSchedule as DbScheduleRow);
+  const newSchedules = [
+    ...params.existingSchedules.filter((s) => s.problemId !== problemId),
+    mappedSched,
+  ];
+
+  const stats = computeSummaryStatsForProfile(newAttempts, newSchedules, localDate);
+
+  const { error: profErr } = await supabase
+    .from('profiles')
+    .update({
+      current_streak: stats.currentStreak,
+      longest_streak: stats.longestStreak,
+      solved_count: stats.solvedCount,
+      mastered_count: stats.masteredCount,
+      xp: stats.xp,
+      last_active_date: stats.lastActiveDate,
+      updated_at: nowIso,
+    })
+    .eq('id', params.userId);
+
+  if (profErr) throw profErr;
+}
+
+export async function rescheduleCloudRevision(
+  userId: string,
+  problemSlug: string,
+  newDate: string,
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  const nowIso = new Date().toISOString();
+  const { error } = await supabase.from('revision_schedules').upsert(
+    {
+      user_id: userId,
+      problem_slug: problemSlug,
+      status: 'active',
+      interval_index: 0,
+      current_interval_days: 1,
+      next_revision_date: newDate,
+      last_reviewed_date: getTodayLocalDate(),
+      updated_at: nowIso,
+    },
+    { onConflict: 'user_id,problem_slug' },
+  );
+  if (error) throw error;
+}
+
+export async function updateCloudProfile(
+  userId: string,
+  patch: Partial<{
+    displayName: string;
+    dailyGoal: number;
+    showOnLeaderboard: boolean;
+    revisionIntervals: number[];
+  }>,
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  const payload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.displayName !== undefined) payload.display_name = patch.displayName.trim() || 'Learner';
+  if (patch.dailyGoal !== undefined) payload.daily_goal = patch.dailyGoal;
+  if (patch.showOnLeaderboard !== undefined)
+    payload.show_on_leaderboard = patch.showOnLeaderboard;
+  if (patch.revisionIntervals !== undefined)
+    payload.revision_intervals = patch.revisionIntervals;
+
+  const { error } = await supabase.from('profiles').update(payload).eq('id', userId);
+  if (error) throw error;
+}
+
+export async function fetchFriendsLeaderboard(): Promise<LeaderboardEntry[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('profiles')
+    .select(
+      'id, display_name, current_streak, longest_streak, solved_count, mastered_count, xp',
+    )
+    .eq('show_on_leaderboard', true)
+    .order('xp', { ascending: false })
+    .order('current_streak', { ascending: false })
+    .limit(50);
+
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    displayName: r.display_name as string,
+    currentStreak: r.current_streak as number,
+    longestStreak: r.longest_streak as number,
+    solvedCount: r.solved_count as number,
+    masteredCount: r.mastered_count as number,
+    xp: r.xp as number,
+  }));
+}
