@@ -130,6 +130,17 @@
   }
 }
 
+@keyframes drawerInRight {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 .animate-fade-up {
   animation: fadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -150,12 +161,17 @@
   animation: sparkleBurst 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.animate-drawer-in {
+  animation: drawerInRight 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .animate-scale-pop,
   .animate-streak-glow,
   .animate-toast-in,
-  .animate-sparkle {
+  .animate-sparkle,
+  .animate-drawer-in {
     animation: none !important;
   }
 }

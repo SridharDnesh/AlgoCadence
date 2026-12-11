@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  ChevronDown,
-  ChevronUp,
+  CheckCircle2,
+  Clock,
   ExternalLink,
   Eye,
   EyeOff,
+  History,
   Sparkles,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -14,13 +17,8 @@ import {
 } from '@/components/shared/StatusBadges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
+import { EmptyState } from '@/components/ui/feedback';
 import { Input, Textarea } from '@/components/ui/input';
 import { getTodayLocalDate } from '@/domain/dates';
 import { computeNextRevision } from '@/domain/srs';
@@ -49,14 +47,20 @@ interface AttemptModalProps {
   ) => Promise<void>;
 }
 
-const OUTCOMES: AttemptOutcome[] = ['Solved', 'Partially solved', 'Could not solve'];
-const ASSISTANCE_LEVELS: AssistanceLevel[] = [
-  'Completely independent',
-  'Minor hint',
-  'Major hint',
-  'Viewed solution',
+const OUTCOMES: Array<{ value: AttemptOutcome; hint: string }> = [
+  { value: 'Solved', hint: 'Passed all test cases' },
+  { value: 'Partially solved', hint: 'Core idea worked, missed edge/time' },
+  { value: 'Could not solve', hint: 'Got stuck before working solution' },
 ];
-const TIME_PRESETS = [10, 15, 25, 45];
+
+const ASSISTANCE_LEVELS: Array<{ value: AssistanceLevel; hint: string }> = [
+  { value: 'Completely independent', hint: 'Zero hints or solution' },
+  { value: 'Minor hint', hint: 'Tiny nudge or pattern reminder' },
+  { value: 'Major hint', hint: 'Needed key algorithm step' },
+  { value: 'Viewed solution', hint: 'Read or walked through code' },
+];
+
+const TIME_PRESETS = [10, 15, 25, 45, 60];
 const CONFIDENCE_OPTIONS: ConfidenceRating[] = [1, 2, 3, 4, 5];
 
 export function AttemptModal({
@@ -68,6 +72,7 @@ export function AttemptModal({
   isRevisionMode = false,
   onSubmit,
 }: AttemptModalProps) {
+  const [activeTab, setActiveTab] = useState<'log' | 'history'>('log');
   const [outcome, setOutcome] = useState<AttemptOutcome>('Solved');
   const [assistanceLevel, setAssistanceLevel] =
     useState<AssistanceLevel>('Completely independent');
@@ -75,19 +80,18 @@ export function AttemptModal({
   const [timeSpentMinutes, setTimeSpentMinutes] = useState<number>(20);
   const [shortNote, setShortNote] = useState('');
   const [revealedPrevious, setRevealedPrevious] = useState(!isRevisionMode);
-  const [showHistory, setShowHistory] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
+      setActiveTab('log');
       setOutcome('Solved');
       setAssistanceLevel('Completely independent');
       setConfidence(4);
       setTimeSpentMinutes(20);
       setShortNote('');
       setRevealedPrevious(!isRevisionMode);
-      setShowHistory(false);
       setError(null);
     }
   }, [open, isRevisionMode, summary?.problem.id]);
@@ -97,7 +101,6 @@ export function AttemptModal({
     [pastAttempts],
   );
   const latestPast = orderedPast[0] ?? null;
-
   const today = getTodayLocalDate();
 
   const xpEarned = useMemo(
@@ -170,267 +173,358 @@ export function AttemptModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <div className="flex flex-wrap items-center gap-2">
-            <DifficultyBadge difficulty={summary.problem.difficulty} />
-            <LearningStatusBadge status={summary.status} />
-            {isRevisionMode && <Badge variant="info">Active Recall Review</Badge>}
-          </div>
-          <DialogTitle className="pt-1 text-xl">{summary.problem.title}</DialogTitle>
-          <DialogDescription className="flex flex-wrap items-center gap-3 pt-1">
-            <a
-              href={summary.problem.leetcodeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-            >
-              Open on LeetCode <ExternalLink className="h-3 w-3" />
-            </a>
-            {summary.problem.neetcodeUrl && (
-              <a
-                href={summary.problem.neetcodeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
-              >
-                NeetCode Reference <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* Active Recall Mask during Review */}
-        {isRevisionMode && latestPast?.shortNote && (
-          <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
-            {!revealedPrevious ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-muted-foreground">
-                  <EyeOff className="h-3.5 w-3.5 text-amber-500" />
-                  Previous note hidden for active recall
-                </span>
-                <Button type="button" size="sm" variant="outline" onClick={handleReveal}>
-                  <Eye className="h-3.5 w-3.5" />
-                  Reveal
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <p className="font-medium text-amber-500">
-                  Last note ({latestPast.localDate}):
-                </p>
-                <p className="text-foreground">{latestPast.shortNote}</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Outcome */}
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-              Outcome
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {OUTCOMES.map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setOutcome(opt)}
-                  className={cn(
-                    'rounded-md border px-3 py-2 text-xs font-medium transition-all active:scale-95',
-                    outcome === opt
-                      ? opt === 'Solved'
-                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-500'
-                        : opt === 'Partially solved'
-                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-500'
-                          : 'border-rose-500/60 bg-rose-500/15 text-rose-500'
-                      : 'border-border bg-background text-muted-foreground hover:bg-accent',
-                  )}
-                >
-                  {opt}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Assistance Level */}
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-              Assistance Level
-            </label>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {ASSISTANCE_LEVELS.map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => setAssistanceLevel(lvl)}
-                  className={cn(
-                    'rounded-md border px-2 py-2 text-xs font-medium transition-all active:scale-95',
-                    assistanceLevel === lvl
-                      ? 'border-primary bg-primary/15 text-primary'
-                      : 'border-border bg-background text-muted-foreground hover:bg-accent',
-                  )}
-                >
-                  {lvl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Confidence */}
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="text-xs font-medium text-muted-foreground">
-                Confidence (1–5)
-              </label>
-              <span className="truncate text-xs text-foreground">
-                {confidence}/5 — {CONFIDENCE_DESCRIPTIONS[confidence]}
-              </span>
-            </div>
-            <div className="grid grid-cols-5 gap-2">
-              {CONFIDENCE_OPTIONS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setConfidence(c)}
-                  className={cn(
-                    'rounded-md border py-2 font-mono text-sm font-semibold transition-all active:scale-95',
-                    confidence === c
-                      ? 'border-primary bg-primary/15 text-primary'
-                      : 'border-border bg-background text-muted-foreground hover:bg-accent',
-                  )}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Time & Note */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Minutes Spent
-              </label>
-              <div className="flex items-center gap-1.5">
-                {TIME_PRESETS.map((mins) => (
-                  <button
-                    key={mins}
-                    type="button"
-                    onClick={() => setTimeSpentMinutes(mins)}
-                    className={cn(
-                      'rounded-md border px-2 py-1.5 font-mono text-xs',
-                      timeSpentMinutes === mins
-                        ? 'border-primary bg-primary/15 text-primary'
-                        : 'border-border text-muted-foreground hover:bg-accent',
-                    )}
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className="animate-drawer-in fixed inset-y-0 right-0 z-50 flex h-[100dvh] w-full flex-col border-l border-border bg-card shadow-2xl sm:max-w-2xl"
+        >
+          {/* Sticky Drawer Header */}
+          <div className="shrink-0 border-b border-border px-5 py-4 sm:px-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DifficultyBadge difficulty={summary.problem.difficulty} />
+                  <LearningStatusBadge status={summary.status} />
+                  {isRevisionMode && <Badge variant="info">Active Recall Review</Badge>}
+                </div>
+                <DialogPrimitive.Title className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+                  {summary.problem.title}
+                </DialogPrimitive.Title>
+                <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                  <a
+                    href={summary.problem.leetcodeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/70 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
                   >
-                    {mins}m
-                  </button>
-                ))}
-                <Input
-                  type="number"
-                  min={0}
-                  max={360}
-                  value={timeSpentMinutes}
-                  onChange={(e) => setTimeSpentMinutes(Number(e.target.value))}
-                  className="h-8 w-16 font-mono text-xs"
-                  aria-label="Custom minutes"
+                    Open on LeetCode <ExternalLink className="h-3 w-3" />
+                  </a>
+                  {summary.problem.neetcodeUrl && (
+                    <a
+                      href={summary.problem.neetcodeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+                    >
+                      NeetCode Reference <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <DialogPrimitive.Close
+                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Close drawer"
+              >
+                <X className="h-5 w-5" />
+              </DialogPrimitive.Close>
+            </div>
+
+            {orderedPast.length > 0 && (
+              <div className="mt-3">
+                <Tabs
+                  value={activeTab}
+                  onValueChange={(v) => setActiveTab(v as 'log' | 'history')}
+                >
+                  <TabsList>
+                    <TabsTrigger value="log">Log Attempt</TabsTrigger>
+                    <TabsTrigger value="history">
+                      Past Attempts ({orderedPast.length})
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+            )}
+          </div>
+
+          {/* Scrollable Body */}
+          {activeTab === 'log' ? (
+            <form
+              id="attempt-drawer-form"
+              onSubmit={handleSubmit}
+              className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6"
+            >
+              {/* Active Recall Box during Revision */}
+              {isRevisionMode && latestPast?.shortNote && (
+                <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-xs">
+                  {!revealedPrevious ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-muted-foreground">
+                        <EyeOff className="h-4 w-4 text-amber-500" />
+                        Previous takeaway note hidden to test active recall.
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={handleReveal}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        Reveal Note
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <p className="font-medium text-amber-500">
+                        Previous Note ({latestPast.localDate}):
+                      </p>
+                      <p className="text-sm text-foreground">{latestPast.shortNote}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 1. Outcome */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  1. Attempt Outcome
+                </label>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {OUTCOMES.map((opt) => {
+                    const active = outcome === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setOutcome(opt.value)}
+                        className={cn(
+                          'flex flex-col items-start rounded-lg border p-3 text-left transition-all active:scale-[0.99]',
+                          active
+                            ? opt.value === 'Solved'
+                              ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-500'
+                              : opt.value === 'Partially solved'
+                                ? 'border-amber-500/60 bg-amber-500/10 text-amber-500'
+                                : 'border-rose-500/60 bg-rose-500/10 text-rose-500'
+                            : 'border-border bg-background/60 text-foreground hover:bg-accent/50',
+                        )}
+                      >
+                        <span className="text-sm font-semibold">{opt.value}</span>
+                        <span className="mt-0.5 text-[11px] text-muted-foreground">
+                          {opt.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Assistance Level */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  2. Assistance Used
+                </label>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {ASSISTANCE_LEVELS.map((lvl) => {
+                    const active = assistanceLevel === lvl.value;
+                    return (
+                      <button
+                        key={lvl.value}
+                        type="button"
+                        onClick={() => setAssistanceLevel(lvl.value)}
+                        className={cn(
+                          'flex flex-col items-start rounded-lg border p-3 text-left transition-all active:scale-[0.99]',
+                          active
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-background/60 text-foreground hover:bg-accent/50',
+                        )}
+                      >
+                        <span className="text-sm font-semibold">{lvl.value}</span>
+                        <span className="mt-0.5 text-[11px] text-muted-foreground">
+                          {lvl.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Confidence Rating */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  3. Confidence Rating (1–5)
+                </label>
+                <div className="grid grid-cols-5 gap-2">
+                  {CONFIDENCE_OPTIONS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setConfidence(c)}
+                      className={cn(
+                        'rounded-lg border py-2.5 font-mono text-base font-semibold transition-all active:scale-95',
+                        confidence === c
+                          ? 'border-primary bg-primary/15 text-primary shadow-sm'
+                          : 'border-border bg-background/60 text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                      )}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <p className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                  <strong className="text-foreground">Level {confidence}:</strong>{' '}
+                  {CONFIDENCE_DESCRIPTIONS[confidence]}
+                </p>
+              </div>
+
+              {/* 4. Time Spent */}
+              <div className="space-y-2">
+                <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5" />
+                  4. Time Spent
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {TIME_PRESETS.map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setTimeSpentMinutes(mins)}
+                      className={cn(
+                        'rounded-md border px-3 py-2 font-mono text-xs font-medium transition-colors',
+                        timeSpentMinutes === mins
+                          ? 'border-primary bg-primary/15 text-primary'
+                          : 'border-border bg-background/60 text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                      )}
+                    >
+                      {mins} min
+                    </button>
+                  ))}
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="number"
+                      min={0}
+                      max={360}
+                      value={timeSpentMinutes}
+                      onChange={(e) => setTimeSpentMinutes(Number(e.target.value))}
+                      className="h-9 w-20 font-mono text-xs"
+                      aria-label="Custom minutes"
+                    />
+                    <span className="text-xs text-muted-foreground">min</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. Takeaway Note */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  5. Key Takeaway / Mistake (Optional)
+                </label>
+                <Textarea
+                  rows={3}
+                  value={shortNote}
+                  onChange={(e) => setShortNote(e.target.value)}
+                  placeholder="Pattern recognized, edge case missed, or invariant to recall next time..."
                 />
               </div>
-            </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Short Note (optional)
-              </label>
-              <Textarea
-                rows={1}
-                value={shortNote}
-                onChange={(e) => setShortNote(e.target.value)}
-                placeholder="Pattern, bug, or takeaway..."
-                className="min-h-[34px] text-xs"
-              />
-            </div>
-          </div>
-
-          {/* Live SRS + XP Preview */}
-          {srsPreview && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
-                <span>
-                  {srsPreview.nextSchedule.status === 'mastered_maintenance'
-                    ? `Mastered! Next review in ${srsPreview.nextSchedule.currentIntervalDays}d`
-                    : `Next review on ${srsPreview.nextSchedule.nextRevisionDate} (+${srsPreview.nextSchedule.currentIntervalDays}d)`}
-                </span>
-              </div>
-              <span className="inline-flex items-center gap-1 font-mono font-semibold text-sky-500">
-                <Zap className="h-3.5 w-3.5" />+{xpEarned} XP
-              </span>
+              {error && <p className="text-xs font-medium text-rose-500">{error}</p>}
+            </form>
+          ) : (
+            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-5 sm:px-6">
+              {isRevisionMode && !revealedPrevious ? (
+                <EmptyState
+                  icon={<EyeOff className="h-5 w-5 text-amber-500" />}
+                  title="History hidden during active recall"
+                  description="Try recalling the pattern first, or reveal your past attempts if you need a reminder."
+                  action={
+                    <Button size="sm" variant="outline" onClick={handleReveal}>
+                      <Eye className="h-3.5 w-3.5" />
+                      Reveal Past Attempts
+                    </Button>
+                  }
+                />
+              ) : orderedPast.length === 0 ? (
+                <EmptyState
+                  icon={<History className="h-5 w-5" />}
+                  title="No past attempts"
+                  description="Save your first attempt to start building history for this problem."
+                />
+              ) : (
+                orderedPast.map((a, idx) => (
+                  <div
+                    key={a.id}
+                    className="space-y-2 rounded-lg border border-border bg-background/60 p-3.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-foreground">
+                        Attempt #{orderedPast.length - idx} • {a.localDate}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant={
+                            a.outcome === 'Solved'
+                              ? 'success'
+                              : a.outcome === 'Partially solved'
+                                ? 'warning'
+                                : 'danger'
+                          }
+                        >
+                          {a.outcome}
+                        </Badge>
+                        <Badge variant="secondary">{a.assistanceLevel}</Badge>
+                        <Badge variant="outline">C{a.confidence}/5</Badge>
+                        <Badge variant="outline">{a.timeSpentMinutes}m</Badge>
+                      </div>
+                    </div>
+                    {a.shortNote && (
+                      <p className="text-sm text-foreground">{a.shortNote}</p>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
           )}
 
-          {error && <p className="text-xs font-medium text-rose-500">{error}</p>}
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={saving}
-              className="transition-transform active:scale-95"
-            >
-              {saving ? 'Saving...' : 'Save Attempt'}
-            </Button>
-          </div>
-        </form>
-
-        {/* Collapsible Past Attempts */}
-        {orderedPast.length > 0 && (
-          <div className="border-t border-border pt-3">
-            <button
-              type="button"
-              onClick={() => setShowHistory((s) => !s)}
-              className="flex w-full items-center justify-between text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              <span>Past attempts ({orderedPast.length})</span>
-              {showHistory ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </button>
-            {showHistory && (
-              <div className="mt-2 max-h-36 space-y-1.5 overflow-y-auto pr-1">
-                {orderedPast.map((a) => (
-                  <div
-                    key={a.id}
-                    className="rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-xs"
-                  >
-                    <div className="flex items-center justify-between font-mono text-[11px] text-muted-foreground">
-                      <span>{a.localDate}</span>
-                      <span>
-                        {a.outcome} • {a.assistanceLevel} • C{a.confidence}
-                      </span>
-                    </div>
-                    {a.shortNote && (
-                      <p className="mt-0.5 text-foreground">{a.shortNote}</p>
-                    )}
+          {/* Sticky Drawer Footer */}
+          <div className="shrink-0 border-t border-border bg-card/95 px-5 py-3.5 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {srsPreview ? (
+                <div className="flex items-center gap-2.5 text-xs">
+                  <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-medium text-foreground">
+                      {srsPreview.nextSchedule.status === 'mastered_maintenance'
+                        ? `Mastered! Next review in ${srsPreview.nextSchedule.currentIntervalDays}d`
+                        : `Next review: ${srsPreview.nextSchedule.nextRevisionDate} (+${srsPreview.nextSchedule.currentIntervalDays}d)`}
+                    </p>
+                    <p className="flex items-center gap-1 font-mono text-[11px] text-sky-500">
+                      <Zap className="h-3 w-3" />+{xpEarned} XP
+                    </p>
                   </div>
-                ))}
+                </div>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenChange(false)}
+                >
+                  Cancel
+                </Button>
+                {activeTab === 'log' ? (
+                  <Button
+                    type="submit"
+                    form="attempt-drawer-form"
+                    disabled={saving}
+                    className="transition-transform active:scale-95"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {saving ? 'Saving...' : 'Save Attempt'}
+                  </Button>
+                ) : (
+                  <Button type="button" onClick={() => setActiveTab('log')}>
+                    Back to Log Form
+                  </Button>
+                )}
               </div>
-            )}
+            </div>
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
