@@ -14,6 +14,7 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react';
+import { LogoMark } from '@/components/Logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -89,9 +90,10 @@ export function SidebarShell({
             >
               {!collapsed && (
                 <div className="flex items-center gap-2.5 overflow-hidden">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary ring-1 ring-primary/30 transition-transform hover:scale-105">
-                    <span className="font-mono text-xs font-bold">{'{}'}</span>
-                  </div>
+                  <LogoMark
+                    size={28}
+                    className="transition-transform hover:scale-105"
+                  />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold tracking-tight">
                       AlgoCadence
@@ -234,9 +236,7 @@ export function SidebarShell({
         {/* Mobile Top Bar */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur md:hidden">
           <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/15 text-primary ring-1 ring-primary/30">
-              <span className="font-mono text-xs font-bold">{'{}'}</span>
-            </div>
+            <LogoMark size={28} />
             <span className="text-sm font-semibold tracking-tight">AlgoCadence</span>
             <button
               type="button"

@@ -10,6 +10,7 @@ import {
   RotateCcw,
   UserPlus,
 } from 'lucide-react';
+import { LogoMark } from '@/components/Logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -244,12 +245,17 @@ export function AccountPage({
         {/* Auth Card */}
         <Card>
           <CardHeader>
-            <CardTitle>{user ? 'Cloud Account' : 'Sign In or Create Account'}</CardTitle>
-            <CardDescription>
-              {user
-                ? `Signed in as ${user.email}`
-                : 'One-click Google sign-in or email & password.'}
-            </CardDescription>
+            <div className="flex items-center gap-3">
+              <LogoMark size={32} />
+              <div>
+                <CardTitle>{user ? 'Cloud Account' : 'Sign In or Create Account'}</CardTitle>
+                <CardDescription>
+                  {user
+                    ? `Signed in as ${user.email}`
+                    : 'One-click Google sign-in or email & password.'}
+                </CardDescription>
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             {!isSupabaseConfigured ? (
