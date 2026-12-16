@@ -1283,37 +1283,37 @@ export function ProblemWorkspace({
               height="460px"
             />
           </div>
+        </div>
+      </div>
 
-          {/* Workspace Footer Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3">
-            <div className="flex items-center gap-2.5 text-xs">
-              <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-              <div>
-                <p className="font-medium text-foreground">
-                  {resolvedRevisionPlan.summaryLabel}
-                </p>
-                <p className="flex items-center gap-1 font-mono text-[11px] text-sky-500">
-                  <Zap className="h-3 w-3" />+{xpEarned} XP • {activeLangOption.label}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={onBack}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={saving}
-                onClick={() => void handleSubmit()}
-                className="transition-transform active:scale-95"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                {saving ? 'Saving...' : 'Save Attempt'}
-              </Button>
-            </div>
+      {/* Shared Workspace Footer Action Bar (always visible on mobile & desktop) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-sm">
+        <div className="flex items-center gap-2.5 text-xs">
+          <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+          <div>
+            <p className="font-medium text-foreground">
+              {resolvedRevisionPlan.summaryLabel}
+            </p>
+            <p className="flex items-center gap-1 font-mono text-[11px] text-sky-500">
+              <Zap className="h-3 w-3" />+{xpEarned} XP • {activeLangOption.label}
+            </p>
           </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={onBack}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={saving}
+            onClick={() => void handleSubmit()}
+            className="transition-transform active:scale-95"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            {saving ? 'Saving...' : 'Save Attempt'}
+          </Button>
         </div>
       </div>
     </div>
