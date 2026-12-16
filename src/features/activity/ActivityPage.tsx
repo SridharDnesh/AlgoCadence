@@ -43,11 +43,12 @@ interface ActivityPageProps {
   onNavigate: (section: NavSection) => void;
 }
 
-type TimelineFilter = 'all' | 'solved' | 'independent' | 'code' | 'links';
+type TimelineFilter = 'all' | 'solved' | 'unsolved' | 'independent' | 'code' | 'links';
 
 const FILTER_OPTIONS: Array<{ id: TimelineFilter; label: string }> = [
   { id: 'all', label: 'All Attempts' },
   { id: 'solved', label: 'Solved' },
+  { id: 'unsolved', label: 'Wrong / Partial' },
   { id: 'independent', label: 'Independent' },
   { id: 'code', label: 'With Code' },
   { id: 'links', label: 'With References' },
@@ -91,11 +92,13 @@ export function ActivityPage({
     const distinctSolved = new Set(
       attempts.filter((a) => a.outcome === 'Solved').map((a) => a.problemId),
     ).size;
+    const unsolvedAttempts = attempts.filter((a) => a.outcome !== 'Solved').length;
     const totalMinutes = attempts.reduce((sum, a) => sum + a.timeSpentMinutes, 0);
     const activeDays = new Set(attempts.map((a) => a.localDate)).size;
     return {
       totalAttempts: attempts.length,
       distinctSolved,
+      unsolvedAttempts,
       totalMinutes,
       activeDays,
     };
@@ -107,6 +110,7 @@ export function ActivityPage({
       .filter((a) => {
         if (selectedDate && a.localDate !== selectedDate) return false;
         if (filter === 'solved' && a.outcome !== 'Solved') return false;
+        if (filter === 'unsolved' && a.outcome === 'Solved') return false;
         if (
           filter === 'independent' &&
           !isIndependentSolve(a.outcome, a.assistanceLevel)
@@ -145,6 +149,7 @@ export function ActivityPage({
     const yesterday = addDaysLocal(today, -1);
     return Array.from(groups.entries()).map(([date, dayAttempts]) => {
       const solvedCount = dayAttempts.filter((a) => a.outcome === 'Solved').length;
+      const unsolvedCount = dayAttempts.length - solvedCount;
       const minutes = dayAttempts.reduce((sum, a) => sum + a.timeSpentMinutes, 0);
       const label =
         date === today
@@ -158,6 +163,7 @@ export function ActivityPage({
         label,
         attempts: dayAttempts,
         solvedCount,
+        unsolvedCount,
         minutes,
       };
     });
@@ -176,17 +182,17 @@ export function ActivityPage({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Total Attempts</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-              {totals.totalAttempts}
+            <p className="text-xs text-muted-foreground">Problems Solved</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-500">
+              {totals.distinctSolved}
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Problems Solved</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-500">
-              {totals.distinctSolved}
+            <p className="text-xs text-muted-foreground">Wrong / Partial</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-rose-500">
+              {totals.unsolvedAttempts}
             </p>
           </CardContent>
         </Card>
@@ -303,9 +309,12 @@ export function ActivityPage({
                   {group.label}
                 </h2>
                 <span className="font-mono text-xs text-muted-foreground">
-                  {group.attempts.length} attempt{group.attempts.length === 1 ? '' : 's'}
+                  {group.solvedCount} solved
+                  {group.unsolvedCount > 0
+                    ? ` • ${group.unsolvedCount} wrong/partial`
+                    : ''}
                   {' • '}
-                  {group.solvedCount} solved • {formatDuration(group.minutes)}
+                  {formatDuration(group.minutes)}
                 </span>
               </div>
 
@@ -321,7 +330,11 @@ export function ActivityPage({
                   return (
                     <Card
                       key={attempt.id}
-                      className="transition-colors hover:border-border/90"
+                      className={
+                        attempt.outcome !== 'Solved'
+                          ? 'border-l-2 border-l-rose-500/70 transition-colors hover:border-border/90'
+                          : 'transition-colors hover:border-border/90'
+                      }
                     >
                       <CardContent className="space-y-2.5 p-4">
                         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">

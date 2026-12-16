@@ -7,13 +7,17 @@ import { repository, type ManualRevisionPlan } from '@/db/repository';
 import {
   computeSummaryStatsForProfile,
   fetchCloudSnapshot,
+  fetchFriendConnections,
   fetchFriendsLeaderboard,
+  followFriendByCode,
   recordCloudAttempt,
   rescheduleCloudRevision,
   resetCloudProgress,
   setCloudManualRevision,
+  unfollowFriend,
   updateCloudProfile,
   type CloudProfile,
+  type FriendConnection,
   type LeaderboardEntry,
 } from '@/db/cloudSync';
 import { getTodayLocalDate } from '@/domain/dates';
@@ -81,6 +85,7 @@ export function useAppState() {
     schedules: RevisionSchedule[];
   } | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [friendConnections, setFriendConnections] = useState<FriendConnection[]>([]);
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem('algocadence-theme');
     return saved === 'light' ? 'light' : 'dark';
@@ -130,12 +135,14 @@ export function useAppState() {
     setCloudLoading(true);
     setCloudError(null);
     try {
-      const [snapshot, board] = await Promise.all([
+      const [snapshot, board, connections] = await Promise.all([
         fetchCloudSnapshot(activeUser),
         fetchFriendsLeaderboard().catch(() => [] as LeaderboardEntry[]),
+        fetchFriendConnections().catch(() => [] as FriendConnection[]),
       ]);
       setCloudData(snapshot);
       setLeaderboard(board);
+      setFriendConnections(connections);
     } catch (err: unknown) {
       setCloudError(err instanceof Error ? err.message : 'Failed to sync cloud data');
     } finally {
@@ -149,6 +156,7 @@ export function useAppState() {
     } else {
       setCloudData(null);
       setLeaderboard([]);
+      setFriendConnections([]);
     }
   }, [user, refreshCloud]);
 
@@ -295,7 +303,7 @@ export function useAppState() {
 
     const todaySolvedDistinct = new Set(
       activeAttempts
-        .filter((a) => a.localDate === today)
+        .filter((a) => a.localDate === today && a.outcome === 'Solved')
         .map((a) => a.problemId),
     ).size;
 
@@ -570,6 +578,7 @@ export function useAppState() {
     cloudError,
     profile: cloudData?.profile ?? null,
     leaderboard,
+    friendConnections,
     localGuestAttemptCount: localData?.attempts.length ?? 0,
     dailyGoal,
     preferredLanguage,
@@ -582,6 +591,17 @@ export function useAppState() {
     logAttempt,
     rescheduleRevision,
     setManualRevision,
+    followByCode: async (code: string) => {
+      if (!user) throw new Error('Sign in required');
+      const res = await followFriendByCode(code);
+      await refreshCloud(user);
+      return res;
+    },
+    unfollowFriendById: async (targetUserId: string) => {
+      if (!user) return;
+      await unfollowFriend(user.id, targetUserId);
+      await refreshCloud(user);
+    },
     updateProfileSettings,
     syncLocalGuestToCloud,
     resetAllProgress,

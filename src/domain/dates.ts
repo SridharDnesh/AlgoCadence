@@ -80,3 +80,21 @@ export function formatDuration(minutes: number): string {
   const rem = minutes % 60;
   return rem === 0 ? `${hours}h` : `${hours}h ${rem}m`;
 }
+
+/**
+ * Returns the upcoming Sunday (or next Sunday if today is already Sunday)
+ * for relaxed weekend review scheduling.
+ */
+export function getWeekendReviewSuggestion(todayLocalDate: string): {
+  date: string;
+  label: string;
+  daysUntil: number;
+} {
+  const dow = parseLocalDate(todayLocalDate).getDay(); // 0=Sun..6=Sat
+  const daysUntil = dow === 0 ? 7 : 7 - dow;
+  return {
+    date: addDaysLocal(todayLocalDate, daysUntil),
+    label: dow === 0 ? 'Next Sunday' : 'This Sunday',
+    daysUntil,
+  };
+}

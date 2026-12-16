@@ -18,6 +18,7 @@ import type {
 export interface CloudProfile {
   id: string;
   displayName: string;
+  friendCode: string;
   dailyGoal: number;
   showOnLeaderboard: boolean;
   preferredLanguage: ProgrammingLanguage;
@@ -28,6 +29,15 @@ export interface CloudProfile {
   xp: number;
   lastActiveDate: string | null;
   revisionIntervals: number[];
+}
+
+export interface FriendConnection {
+  userId: string;
+  displayName: string;
+  friendCode: string;
+  iFollow: boolean;
+  followsMe: boolean;
+  isMutual: boolean;
 }
 
 export interface LeaderboardEntry {
@@ -43,6 +53,7 @@ export interface LeaderboardEntry {
 interface DbProfileRow {
   id: string;
   display_name: string;
+  friend_code?: string;
   daily_goal: number;
   show_on_leaderboard: boolean;
   preferred_language?: ProgrammingLanguage;
@@ -91,6 +102,7 @@ function mapProfile(row: DbProfileRow): CloudProfile {
   return {
     id: row.id,
     displayName: row.display_name,
+    friendCode: row.friend_code ?? '',
     dailyGoal: row.daily_goal,
     showOnLeaderboard: row.show_on_leaderboard,
     preferredLanguage: row.preferred_language ?? 'javascript',
@@ -167,7 +179,7 @@ export async function ensureCloudProfile(user: User): Promise<CloudProfile> {
       id: user.id,
       display_name: fallbackName,
       daily_goal: 1,
-      show_on_leaderboard: false,
+      show_on_leaderboard: true,
       preferred_language: 'javascript',
       revision_intervals: [1, 3, 7, 14, 30],
     })
@@ -533,6 +545,62 @@ export async function fetchFriendsLeaderboard(): Promise<LeaderboardEntry[]> {
     masteredCount: r.mastered_count as number,
     xp: r.xp as number,
   }));
+}
+
+export async function fetchFriendConnections(): Promise<FriendConnection[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc('get_friend_connections');
+  if (error) throw error;
+  return ((data ?? []) as Array<{
+    user_id: string;
+    display_name: string;
+    friend_code: string;
+    i_follow: boolean;
+    follows_me: boolean;
+    is_mutual: boolean;
+  }>).map((row) => ({
+    userId: row.user_id,
+    displayName: row.display_name,
+    friendCode: row.friend_code,
+    iFollow: row.i_follow,
+    followsMe: row.follows_me,
+    isMutual: row.is_mutual,
+  }));
+}
+
+export async function followFriendByCode(code: string): Promise<{
+  targetId: string;
+  displayName: string;
+  isMutual: boolean;
+}> {
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { data, error } = await supabase.rpc('follow_by_friend_code', {
+    code_input: code.trim(),
+  });
+  if (error) throw error;
+  const parsed = data as {
+    target_id: string;
+    display_name: string;
+    is_mutual: boolean;
+  };
+  return {
+    targetId: parsed.target_id,
+    displayName: parsed.display_name,
+    isMutual: parsed.is_mutual,
+  };
+}
+
+export async function unfollowFriend(
+  userId: string,
+  targetUserId: string,
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { error } = await supabase
+    .from('friend_follows')
+    .delete()
+    .eq('follower_id', userId)
+    .eq('following_id', targetUserId);
+  if (error) throw error;
 }
 
 export async function resetCloudProgress(userId: string): Promise<void> {

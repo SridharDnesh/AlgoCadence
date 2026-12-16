@@ -265,7 +265,11 @@ export function ContributionHeatmap({
                 {' — '}
                 {activePreview.attemptCount === 0
                   ? 'No attempts logged'
-                  : `${activePreview.attemptCount} attempt${activePreview.attemptCount === 1 ? '' : 's'} • ${activePreview.solvedCount} solved • ${formatDuration(activePreview.totalMinutes)}`}
+                  : `${activePreview.solvedCount} solved${
+                      activePreview.attemptCount > activePreview.solvedCount
+                        ? ` • ${activePreview.attemptCount - activePreview.solvedCount} wrong/partial`
+                        : ''
+                    } • ${formatDuration(activePreview.totalMinutes)}`}
               </span>
             ) : onSelectDate ? (
               'Hover any square for details, or click a day to filter the timeline.'

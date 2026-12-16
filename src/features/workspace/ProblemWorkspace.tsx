@@ -38,7 +38,12 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
 import { EmptyState } from '@/components/ui/feedback';
 import { getLanguageOption, LANGUAGE_OPTIONS } from '@/data/languageOptions';
 import type { ManualRevisionPlan } from '@/db/repository';
-import { addDaysLocal, formatDisplayDate, getTodayLocalDate } from '@/domain/dates';
+import {
+  addDaysLocal,
+  formatDisplayDate,
+  getTodayLocalDate,
+  getWeekendReviewSuggestion,
+} from '@/domain/dates';
 import { computeAttemptXp } from '@/domain/xp';
 import type { QuickLogInput } from '@/hooks/useAppState';
 import { buildReferenceLink } from '@/lib/referenceLinks';
@@ -97,7 +102,7 @@ const ASSISTANCE_LEVELS: Array<{ value: AssistanceLevel; hint: string }> = [
 const TIME_PRESETS = [10, 15, 25, 45, 60];
 const CONFIDENCE_OPTIONS: ConfidenceRating[] = [1, 2, 3, 4, 5];
 
-type RevisionChoice = 'off' | 'pinned' | 'tomorrow' | '3d' | '7d' | 'custom';
+type RevisionChoice = 'off' | 'pinned' | 'weekend' | 'tomorrow' | '3d' | '7d' | 'custom';
 
 function formatStopwatch(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -133,6 +138,10 @@ export function ProblemWorkspace({
   onSetManualRevision,
 }: ProblemWorkspaceProps) {
   const today = getTodayLocalDate();
+  const weekendSuggestion = useMemo(
+    () => getWeekendReviewSuggestion(today),
+    [today],
+  );
 
   const orderedPast = useMemo(
     () => [...pastAttempts].sort((a, b) => b.attemptedAt.localeCompare(a.attemptedAt)),
@@ -261,11 +270,11 @@ export function ProblemWorkspace({
     return () => window.clearInterval(id);
   }, [timerRunning]);
 
-  // Smart psychological revision suggestion unless overridden
+  // Smart psychological revision suggestion: suggest This Sunday catch-up unless overridden
   useEffect(() => {
     if (manualOverrideRevision) return;
     if (needsRecallSuggestion(outcome, assistanceLevel, confidence)) {
-      setRevisionChoice('tomorrow');
+      setRevisionChoice('weekend');
     } else {
       setRevisionChoice('off');
     }
@@ -309,20 +318,29 @@ export function ProblemWorkspace({
       };
     }
     const targetDate =
-      revisionChoice === 'tomorrow'
-        ? addDaysLocal(today, quickPresetDays[0] ?? 1)
-        : revisionChoice === '3d'
-          ? addDaysLocal(today, quickPresetDays[1] ?? 3)
-          : revisionChoice === '7d'
-            ? addDaysLocal(today, quickPresetDays[2] ?? 7)
-            : customRevisionDate || addDaysLocal(today, 1);
+      revisionChoice === 'weekend'
+        ? weekendSuggestion.date
+        : revisionChoice === 'tomorrow'
+          ? addDaysLocal(today, quickPresetDays[0] ?? 1)
+          : revisionChoice === '3d'
+            ? addDaysLocal(today, quickPresetDays[1] ?? 3)
+            : revisionChoice === '7d'
+              ? addDaysLocal(today, quickPresetDays[2] ?? 7)
+              : customRevisionDate || addDaysLocal(today, 1);
 
     return {
       plan: { mode: 'date', date: targetDate },
       nextDate: targetDate,
       summaryLabel: `Recall scheduled for ${formatDisplayDate(targetDate)}`,
     };
-  }, [revisionChoice, customRevisionDate, today, quickPresetDays, summary.schedule]);
+  }, [
+    revisionChoice,
+    customRevisionDate,
+    today,
+    quickPresetDays,
+    weekendSuggestion.date,
+    summary.schedule,
+  ]);
 
   const activeLangOption = getLanguageOption(language);
 
@@ -526,18 +544,6 @@ export function ProblemWorkspace({
               LeetCode <ExternalLink className="h-3 w-3" />
             </a>
           </Button>
-
-          {summary.problem.neetcodeUrl && (
-            <Button size="sm" variant="ghost" asChild>
-              <a
-                href={summary.problem.neetcodeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                NeetCode <ExternalLink className="h-3 w-3" />
-              </a>
-            </Button>
-          )}
         </div>
       </div>
 
@@ -945,7 +951,7 @@ export function ProblemWorkspace({
                     {!manualOverrideRevision &&
                       needsRecallSuggestion(outcome, assistanceLevel, confidence) && (
                         <span className="text-[10px] font-medium text-amber-500">
-                          Suggested recall check
+                          Suggested: {weekendSuggestion.label} catch-up
                         </span>
                       )}
                   </div>
@@ -956,6 +962,10 @@ export function ProblemWorkspace({
                         {
                           id: 'off',
                           label: summary.schedule ? 'Nailed It (Clear)' : 'Off',
+                        },
+                        {
+                          id: 'weekend',
+                          label: `${weekendSuggestion.label} (+${weekendSuggestion.daysUntil}d)`,
                         },
                         {
                           id: 'tomorrow',

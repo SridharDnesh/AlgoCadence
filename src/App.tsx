@@ -60,7 +60,13 @@ function AlgoCadenceApp() {
   const state = useAppState();
   const [section, setSection] = useState<NavSection>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('resetConfirm') === '1' ? 'account' : 'overview';
+    if (params.get('resetConfirm') === '1') return 'account';
+    if (params.get('addFriend')) return 'friends';
+    return 'overview';
+  });
+  const [initialFriendCode, setInitialFriendCode] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('addFriend')?.trim().toUpperCase() ?? '';
   });
   const [emailResetVerified, setEmailResetVerified] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -268,6 +274,16 @@ function AlgoCadenceApp() {
               userId={state.user?.id ?? null}
               profile={state.profile}
               leaderboard={state.leaderboard}
+              friendConnections={state.friendConnections}
+              initialAddCode={initialFriendCode}
+              onClearAddCode={() => {
+                setInitialFriendCode('');
+                const url = new URL(window.location.href);
+                url.searchParams.delete('addFriend');
+                window.history.replaceState({}, '', url.toString());
+              }}
+              onFollowByCode={state.followByCode}
+              onUnfollow={state.unfollowFriendById}
               onToggleLeaderboard={(enabled) =>
                 state.updateProfileSettings({ showOnLeaderboard: enabled })
               }

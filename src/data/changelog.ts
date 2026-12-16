@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 
 export const CHANGELOG_STORAGE_KEY = 'algocadence-last-seen-version';
 
@@ -16,6 +16,31 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.7.0',
+    date: '2026-12-16',
+    title: 'Mutual Friends, Outcome Clarity & Sunday Recall',
+    summary:
+      'Private mutual-only friend connections, clearer separation between solved and wrong attempts, LeetCode-only problem links, and weekend recall suggestions.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Switched Friends leaderboard to mutual-following only using personal Friend Codes and Follow Back requests.',
+      },
+      {
+        type: 'improved',
+        text: 'Separated Wrong / Partial attempts from Solved metrics across Daily Goals, Overview analytics, 8-Week Trends, Heatmap tooltips, and Timeline filters.',
+      },
+      {
+        type: 'added',
+        text: 'Added smart This Sunday catch-up recall suggestions in the Problem Workspace and Review Deck.',
+      },
+      {
+        type: 'improved',
+        text: 'Removed NeetCode external redirect buttons so problems focus directly on LeetCode.',
+      },
+    ],
+  },
   {
     version: '1.6.0',
     date: '2026-12-16',

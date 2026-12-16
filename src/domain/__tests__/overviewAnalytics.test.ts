@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getWeekendReviewSuggestion } from '@/domain/dates';
 import type { LearningUnit } from '@/hooks/useAppState';
 import type { ProblemAttempt, ProblemProgressSummary } from '@/types/domain';
 import { computeOverviewAnalytics } from '../overviewAnalytics';
@@ -154,6 +155,9 @@ describe('computeOverviewAnalytics', () => {
     });
 
     expect(result.totalAttempts).toBe(4);
+    expect(result.solvedAttemptCount).toBe(3);
+    expect(result.partialAttemptCount).toBe(1);
+    expect(result.wrongAttemptCount).toBe(0);
     expect(result.totalMinutes).toBe(85);
     expect(result.activeDaysCount).toBe(3);
     expect(result.independentSolveRate).toBe(75);
@@ -165,11 +169,26 @@ describe('computeOverviewAnalytics', () => {
     });
     expect(result.difficultyTimes[1]).toEqual({
       difficulty: 'Medium',
-      attemptCount: 1,
-      avgMinutes: 40,
+      attemptCount: 0,
+      avgMinutes: null,
     });
     expect(result.classifiedTopicCount).toBe(1);
     expect(result.strongestTopics[0]?.name).toBe('Arrays & Hashing');
     expect(result.focusTopics).toHaveLength(0);
+  });
+
+  it('computes weekend Sunday suggestion cleanly from any weekday', () => {
+    // 2026-12-16 is Wednesday -> This Sunday is 2026-12-20 (+4d)
+    expect(getWeekendReviewSuggestion('2026-12-16')).toEqual({
+      date: '2026-12-20',
+      label: 'This Sunday',
+      daysUntil: 4,
+    });
+    // 2026-12-20 is Sunday -> Next Sunday is 2026-12-27 (+7d)
+    expect(getWeekendReviewSuggestion('2026-12-20')).toEqual({
+      date: '2026-12-27',
+      label: 'Next Sunday',
+      daysUntil: 7,
+    });
   });
 });

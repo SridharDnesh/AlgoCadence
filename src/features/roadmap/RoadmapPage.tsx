@@ -332,23 +332,6 @@ function ProblemRow({
           </a>
         </Button>
 
-        {summary.problem.neetcodeUrl && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="hidden sm:inline-flex"
-            asChild
-          >
-            <a
-              href={summary.problem.neetcodeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              NeetCode
-            </a>
-          </Button>
-        )}
-
         <Button
           size="sm"
           className="transition-transform active:scale-95"

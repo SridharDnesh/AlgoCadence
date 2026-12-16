@@ -234,6 +234,9 @@ export function OverviewPage({
             </p>
             <p className="mt-1 text-[11px] text-muted-foreground">
               Solo solves vs guided
+              {analytics.unsolvedProblemCount > 0
+                ? ` • ${analytics.unsolvedProblemCount} unsolved`
+                : ''}
             </p>
           </CardContent>
         </Card>
@@ -469,7 +472,7 @@ export function OverviewPage({
                         onFocus={() => setHoveredWeekIdx(idx)}
                         onBlur={() => setHoveredWeekIdx(null)}
                         className="group flex h-full flex-col items-center justify-end gap-1.5 focus-visible:outline-none"
-                        title={`Week of ${week.weekLabel}: ${week.attempts} attempts (${week.independentSolves} solo, ${week.assistedSolves} assisted, ${week.minutes}m)`}
+                        title={`Week of ${week.weekLabel}: ${week.independentSolves} solo, ${week.assistedSolves} assisted, ${otherAttempts} wrong/partial (${week.minutes}m)`}
                       >
                         <div className="flex w-full flex-1 items-end justify-center">
                           <div
@@ -494,7 +497,7 @@ export function OverviewPage({
                                 />
                                 <div
                                   style={{ height: `${otherPct}%` }}
-                                  className="w-full bg-zinc-500/60"
+                                  className="w-full bg-rose-500/75"
                                 />
                               </>
                             )}
@@ -517,7 +520,13 @@ export function OverviewPage({
                       {': '}
                       {activeWeekPoint.independentSolves} solo •{' '}
                       {activeWeekPoint.assistedSolves} assisted •{' '}
-                      {formatDuration(activeWeekPoint.minutes)}
+                      {Math.max(
+                        0,
+                        activeWeekPoint.attempts -
+                          activeWeekPoint.independentSolves -
+                          activeWeekPoint.assistedSolves,
+                      )}{' '}
+                      wrong/partial • {formatDuration(activeWeekPoint.minutes)}
                       {activeWeekPoint.avgConfidence !== null
                         ? ` • C${activeWeekPoint.avgConfidence}/5`
                         : ''}
@@ -531,7 +540,7 @@ export function OverviewPage({
                       <span className="h-2 w-2 rounded-sm bg-amber-500" /> Assisted
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-sm bg-zinc-500/60" /> Retry
+                      <span className="h-2 w-2 rounded-sm bg-rose-500/75" /> Wrong / Partial
                     </span>
                   </div>
                 </div>
@@ -586,11 +595,29 @@ export function OverviewPage({
               </div>
             </div>
 
+            {/* Outcome Split: Solved vs Wrong / Partial */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/25 px-3 py-2 text-xs">
+              <span className="text-muted-foreground">Attempt Outcomes</span>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                <span className="text-emerald-500">
+                  {analytics.solvedAttemptCount} solved
+                </span>
+                <span className="text-muted-foreground">•</span>
+                <span className="text-amber-500">
+                  {analytics.partialAttemptCount} partial
+                </span>
+                <span className="text-muted-foreground">•</span>
+                <span className="text-rose-500">
+                  {analytics.wrongAttemptCount} wrong
+                </span>
+              </div>
+            </div>
+
             {/* Avg Time by Difficulty */}
             <div className="space-y-1.5">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <Clock className="h-3 w-3" />
-                Avg Time by Difficulty
+                Avg Solve Time by Difficulty
               </p>
               <div className="grid grid-cols-3 gap-2">
                 {analytics.difficultyTimes.map((dt) => (

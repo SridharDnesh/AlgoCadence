@@ -26,6 +26,10 @@ export interface DifficultyAverageTime {
 
 export interface OverviewAnalyticsSnapshot {
   totalAttempts: number;
+  solvedAttemptCount: number;
+  partialAttemptCount: number;
+  wrongAttemptCount: number;
+  unsolvedProblemCount: number;
   totalMinutes: number;
   activeDaysCount: number;
   independentSolveRate: number | null;
@@ -47,6 +51,16 @@ export function computeOverviewAnalytics(params: {
 }): OverviewAnalyticsSnapshot {
   const { units, allSummaries, attempts } = params;
   const totalAttempts = attempts.length;
+  const solvedAttemptCount = attempts.filter((a) => a.outcome === 'Solved').length;
+  const partialAttemptCount = attempts.filter(
+    (a) => a.outcome === 'Partially solved',
+  ).length;
+  const wrongAttemptCount = attempts.filter(
+    (a) => a.outcome === 'Could not solve',
+  ).length;
+  const unsolvedProblemCount = allSummaries.filter(
+    (s) => s.status === 'Attempted',
+  ).length;
   const totalMinutes = attempts.reduce((sum, a) => sum + a.timeSpentMinutes, 0);
   const activeDaysCount = new Set(attempts.map((a) => a.localDate)).size;
 
@@ -75,16 +89,17 @@ export function computeOverviewAnalytics(params: {
   const difficultyTimes: DifficultyAverageTime[] = (
     ['Easy', 'Medium', 'Hard'] as Difficulty[]
   ).map((difficulty) => {
-    const matching = attempts.filter(
-      (a) => difficultyMap.get(a.problemId) === difficulty,
+    const solvedMatching = attempts.filter(
+      (a) => a.outcome === 'Solved' && difficultyMap.get(a.problemId) === difficulty,
     );
     return {
       difficulty,
-      attemptCount: matching.length,
+      attemptCount: solvedMatching.length,
       avgMinutes:
-        matching.length > 0
+        solvedMatching.length > 0
           ? Math.round(
-              matching.reduce((s, a) => s + a.timeSpentMinutes, 0) / matching.length,
+              solvedMatching.reduce((s, a) => s + a.timeSpentMinutes, 0) /
+                solvedMatching.length,
             )
           : null,
     };
@@ -164,6 +179,10 @@ export function computeOverviewAnalytics(params: {
 
   return {
     totalAttempts,
+    solvedAttemptCount,
+    partialAttemptCount,
+    wrongAttemptCount,
+    unsolvedProblemCount,
     totalMinutes,
     activeDaysCount,
     independentSolveRate,

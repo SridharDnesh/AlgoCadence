@@ -27,7 +27,7 @@ import { Progress } from '@/components/ui/controls';
 import { EmptyState } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
 import { getLanguageOption } from '@/data/languageOptions';
-import { addDaysLocal, formatDisplayDate } from '@/domain/dates';
+import { addDaysLocal, formatDisplayDate, getWeekendReviewSuggestion } from '@/domain/dates';
 import type { ProblemAttempt, ProblemProgressSummary } from '@/types/domain';
 
 interface ReviewPageProps {
@@ -66,6 +66,10 @@ export function ReviewPage({
 
   const readyNow = useMemo(() => [...overdue, ...dueToday], [overdue, dueToday]);
   const sprintPool = useMemo(() => [...readyNow, ...pinned], [readyNow, pinned]);
+  const weekendSuggestion = useMemo(
+    () => getWeekendReviewSuggestion(today),
+    [today],
+  );
 
   const activeSprintCard =
     sprintActive && sprintPool.length > 0
@@ -341,6 +345,20 @@ export function ReviewPage({
                       }
                     >
                       +7d
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busySlug === activeSprintCard.problem.slug}
+                      onClick={() =>
+                        void handleSprintDecision(activeSprintCard.problem.slug, {
+                          mode: 'date',
+                          date: weekendSuggestion.date,
+                        })
+                      }
+                    >
+                      {weekendSuggestion.label}
                     </Button>
                   </div>
 
@@ -632,6 +650,19 @@ function ReviewRow({
             }
           >
             +7d
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 px-2 text-xs"
+            onClick={() =>
+              void onSetManualRevision({
+                mode: 'date',
+                date: getWeekendReviewSuggestion(today).date,
+              })
+            }
+          >
+            {getWeekendReviewSuggestion(today).label}
           </Button>
           <Button
             size="sm"
