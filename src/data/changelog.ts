@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.6.0';
 
 export const CHANGELOG_STORAGE_KEY = 'algocadence-last-seen-version';
 
@@ -16,6 +16,23 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.6.0',
+    date: '2026-12-16',
+    title: 'LeetCode Chrome Extension Sync',
+    summary:
+      'Safely import your real LeetCode solution code, language, runtime, and submission history right from Chrome without sharing passwords.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Built the AlgoCadence Chrome/Edge extension (downloadable from Account & Settings) supporting recent sync, full NeetCode 150 deep scan, and automatic live capture on LeetCode.',
+      },
+      {
+        type: 'added',
+        text: 'Added personal Sync Tokens and the leetcode-sync Supabase Edge Function with duplicate-submission protection.',
+      },
+    ],
+  },
   {
     version: '1.5.0',
     date: '2026-12-16',

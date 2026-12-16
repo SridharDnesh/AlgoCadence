@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AlgoCadence Sync</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        width: 340px;
+        background: #09090b;
+        color: #f4f4f5;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .wrap {
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid #27272a;
+        padding-bottom: 10px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .brand img {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+      }
+      .link {
+        color: #10b981;
+        text-decoration: none;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .link:hover {
+        text-decoration: underline;
+      }
+      .card {
+        border: 1px solid #27272a;
+        background: #121216;
+        border-radius: 10px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #a1a1aa;
+        font-weight: 600;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      input[type='password'],
+      input[type='text'] {
+        width: 100%;
+        height: 32px;
+        border-radius: 6px;
+        border: 1px solid #27272a;
+        background: #09090b;
+        color: #f4f4f5;
+        padding: 0 9px;
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 11px;
+      }
+      button {
+        border: 0;
+        border-radius: 7px;
+        height: 32px;
+        padding: 0 12px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.15s ease;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn-primary {
+        background: #10b981;
+        color: #09090b;
+        width: 100%;
+      }
+      .btn-secondary {
+        background: #18181b;
+        color: #f4f4f5;
+        border: 1px solid #27272a;
+        width: 100%;
+      }
+      .btn-sm {
+        height: 28px;
+        padding: 0 9px;
+        font-size: 11px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .pill-ok {
+        background: rgba(16, 185, 129, 0.14);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.35);
+      }
+      .pill-warn {
+        background: rgba(245, 158, 11, 0.14);
+        color: #fbbf24;
+        border: 1px solid rgba(245, 158, 11, 0.35);
+      }
+      .check-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #d4d4d8;
+      }
+      .status-box {
+        font-size: 11px;
+        color: #a1a1aa;
+        background: #09090b;
+        border: 1px solid #27272a;
+        border-radius: 8px;
+        padding: 8px 10px;
+      }
+      .error {
+        color: #fb7185;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="header">
+        <div class="brand">
+          <img src="icons/icon48.png" alt="AlgoCadence" />
+          <span>AlgoCadence Sync</span>
+        </div>
+        <a
+          class="link"
+          href="https://algocadence.vercel.app"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open App ↗
+        </a>
+      </div>
+
+      <!-- Connection Card -->
+      <div class="card">
+        <div class="row">
+          <span class="label">1. AlgoCadence Account</span>
+          <span id="ac-badge" class="pill pill-warn">Not connected</span>
+        </div>
+
+        <div id="token-form" style="display: flex; gap: 6px">
+          <input
+            id="token-input"
+            type="password"
+            placeholder="Paste ac_sync_... token from Account"
+          />
+          <button id="connect-btn" class="btn-primary btn-sm" style="width: auto">
+            Save
+          </button>
+        </div>
+
+        <div
+          id="connected-info"
+          style="display: none; align-items: center; justify-content: space-between"
+        >
+          <span id="connected-text" style="font-size: 12px; color: #d4d4d8"></span>
+          <button id="disconnect-btn" class="btn-secondary btn-sm" style="width: auto">
+            Disconnect
+          </button>
+        </div>
+      </div>
+
+      <!-- LeetCode Session -->
+      <div class="card">
+        <div class="row">
+          <span class="label">2. LeetCode Session</span>
+          <span id="lc-badge" class="pill pill-warn">Checking...</span>
+        </div>
+        <p style="margin: 0; font-size: 11px; color: #a1a1aa">
+          Your LeetCode cookie never leaves Chrome. Stay signed into leetcode.com.
+        </p>
+      </div>
+
+      <!-- Options & Sync Buttons -->
+      <div class="card">
+        <span class="label">3. Sync Options</span>
+
+        <label class="check-row">
+          <span>Auto-sync new submissions</span>
+          <input id="opt-autosync" type="checkbox" checked />
+        </label>
+        <label class="check-row">
+          <span>NeetCode 150 problems only</span>
+          <input id="opt-neetcode" type="checkbox" checked />
+        </label>
+        <label class="check-row">
+          <span>Accepted solutions only</span>
+          <input id="opt-accepted" type="checkbox" checked />
+        </label>
+
+        <button id="sync-recent-btn" class="btn-primary">
+          Sync Recent Submissions (Last 100)
+        </button>
+        <button id="deep-scan-btn" class="btn-secondary">
+          Deep Scan All 150 NeetCode Problems
+        </button>
+      </div>
+
+      <div id="status-box" class="status-box">
+        Ready. Generate a Sync Token in AlgoCadence → Account.
+      </div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

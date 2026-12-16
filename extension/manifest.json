@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "AlgoCadence — LeetCode Sync",
+  "version": "1.0.0",
+  "description": "Sync your LeetCode submission code, language, and history directly to AlgoCadence from your browser.",
+  "permissions": ["storage", "cookies"],
+  "host_permissions": [
+    "https://leetcode.com/*",
+    "https://svdkfyndhzstfqzfjlvm.supabase.co/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AlgoCadence Sync",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://leetcode.com/problems/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

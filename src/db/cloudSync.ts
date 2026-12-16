@@ -561,3 +561,79 @@ export async function resetCloudProgress(userId: string): Promise<void> {
 
   if (profErr) throw profErr;
 }
+
+export interface SyncTokenStatus {
+  tokenPrefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+async function sha256HexClient(raw: string): Promise<string> {
+  const bytes = new TextEncoder().encode(raw);
+  const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function fetchSyncTokenStatus(
+  userId: string,
+): Promise<SyncTokenStatus | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('sync_tokens')
+    .select('token_prefix, created_at, last_used_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    tokenPrefix: data.token_prefix as string,
+    createdAt: data.created_at as string,
+    lastUsedAt: (data.last_used_at as string | null) ?? null,
+  };
+}
+
+export async function generateSyncToken(
+  userId: string,
+): Promise<{ token: string; status: SyncTokenStatus }> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  const rand = new Uint8Array(16);
+  window.crypto.getRandomValues(rand);
+  const hex = Array.from(rand)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const token = `ac_sync_${hex}`;
+  const tokenPrefix = `${token.slice(0, 14)}…`;
+  const tokenHash = await sha256HexClient(token);
+  const nowIso = new Date().toISOString();
+
+  const { error } = await supabase.from('sync_tokens').upsert(
+    {
+      user_id: userId,
+      token_hash: tokenHash,
+      token_prefix: tokenPrefix,
+      created_at: nowIso,
+      last_used_at: null,
+    },
+    { onConflict: 'user_id' },
+  );
+  if (error) throw error;
+
+  return {
+    token,
+    status: {
+      tokenPrefix,
+      createdAt: nowIso,
+      lastUsedAt: null,
+    },
+  };
+}
+
+export async function revokeSyncToken(userId: string): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured');
+  const { error } = await supabase.from('sync_tokens').delete().eq('user_id', userId);
+  if (error) throw error;
+}

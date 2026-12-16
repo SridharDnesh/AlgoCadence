@@ -5,9 +5,12 @@ import {
   CloudUpload,
   Copy,
   Download,
+  KeyRound,
   LogIn,
   LogOut,
+  Puzzle,
   RotateCcw,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import { LogoMark } from '@/components/Logo';
@@ -23,7 +26,13 @@ import {
 import { Switch } from '@/components/ui/controls';
 import { Input, SelectNative } from '@/components/ui/input';
 import { LANGUAGE_OPTIONS } from '@/data/languageOptions';
-import type { CloudProfile } from '@/db/cloudSync';
+import {
+  fetchSyncTokenStatus,
+  generateSyncToken,
+  revokeSyncToken,
+  type CloudProfile,
+  type SyncTokenStatus,
+} from '@/db/cloudSync';
 import { repository } from '@/db/repository';
 import { downloadTextFile } from '@/lib/download';
 import { supabase } from '@/lib/supabase';
@@ -112,6 +121,21 @@ export function AccountPage({
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(initialResetDialogOpen);
+  const [syncTokenStatus, setSyncTokenStatus] = useState<SyncTokenStatus | null>(null);
+  const [newSyncToken, setNewSyncToken] = useState<string | null>(null);
+  const [copiedSyncToken, setCopiedSyncToken] = useState(false);
+  const [tokenBusy, setTokenBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setSyncTokenStatus(null);
+      setNewSyncToken(null);
+      return;
+    }
+    fetchSyncTokenStatus(user.id)
+      .then((res) => setSyncTokenStatus(res))
+      .catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     if (initialResetDialogOpen) {
@@ -231,6 +255,39 @@ export function AccountPage({
       JSON.stringify(backup, null, 2),
       'application/json',
     );
+  };
+
+  const handleGenerateToken = async () => {
+    if (!user) return;
+    setTokenBusy(true);
+    try {
+      const { token, status } = await generateSyncToken(user.id);
+      setNewSyncToken(token);
+      setSyncTokenStatus(status);
+      flash('Sync token generated.');
+    } finally {
+      setTokenBusy(false);
+    }
+  };
+
+  const handleRevokeToken = async () => {
+    if (!user) return;
+    setTokenBusy(true);
+    try {
+      await revokeSyncToken(user.id);
+      setNewSyncToken(null);
+      setSyncTokenStatus(null);
+      flash('Sync token revoked.');
+    } finally {
+      setTokenBusy(false);
+    }
+  };
+
+  const handleCopyToken = async () => {
+    if (!newSyncToken) return;
+    await navigator.clipboard.writeText(newSyncToken);
+    setCopiedSyncToken(true);
+    window.setTimeout(() => setCopiedSyncToken(false), 2000);
   };
 
   return (
@@ -528,6 +585,151 @@ export function AccountPage({
           </CardContent>
         </Card>
       </div>
+
+      {/* LeetCode Browser Extension Sync */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md border border-primary/30 bg-primary/10 text-primary">
+                <Puzzle className="h-4 w-4" />
+              </div>
+              <div>
+                <CardTitle>LeetCode Chrome Extension Sync</CardTitle>
+                <CardDescription>
+                  Import your LeetCode submission code, language, and history safely from Chrome without sharing passwords.
+                </CardDescription>
+              </div>
+            </div>
+
+            <Button size="sm" variant="outline" asChild>
+              <a href="/algocadence-extension.zip" download="algocadence-extension.zip">
+                <Download className="h-3.5 w-3.5" />
+                Download Extension (.zip)
+              </a>
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              1. Personal Sync Token
+            </p>
+            {!user ? (
+              <p className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                Sign in with Google or email above to generate a Sync Token for the Chrome extension.
+              </p>
+            ) : (
+              <div className="space-y-3 rounded-lg border border-border bg-background/60 p-3.5 text-xs">
+                {syncTokenStatus ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-foreground">
+                        Active token:{' '}
+                        <span className="font-mono text-emerald-500">
+                          {syncTokenStatus.tokenPrefix}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {syncTokenStatus.lastUsedAt
+                          ? `Last synced: ${new Date(syncTokenStatus.lastUsedAt).toLocaleString()}`
+                          : 'Not used yet'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={tokenBusy}
+                        onClick={() => void handleGenerateToken()}
+                      >
+                        Regenerate
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={tokenBusy}
+                        onClick={() => void handleRevokeToken()}
+                        aria-label="Revoke sync token"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-muted-foreground">
+                      No extension token active yet.
+                    </span>
+                    <Button
+                      size="sm"
+                      disabled={tokenBusy}
+                      onClick={() => void handleGenerateToken()}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      Generate Sync Token
+                    </Button>
+                  </div>
+                )}
+
+                {newSyncToken && (
+                  <div className="space-y-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 p-2.5">
+                    <p className="text-[11px] font-medium text-emerald-400">
+                      Copy now — shown once for security:
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        readOnly
+                        value={newSyncToken}
+                        className="h-8 font-mono text-[11px]"
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 shrink-0"
+                        onClick={() => void handleCopyToken()}
+                      >
+                        {copiedSyncToken ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 text-xs text-muted-foreground">
+            <p className="font-semibold uppercase tracking-wider text-muted-foreground">
+              2. Install &amp; Sync Steps
+            </p>
+            <ol className="list-decimal space-y-1.5 pl-4">
+              <li>
+                Download and unzip <code className="text-foreground">algocadence-extension.zip</code>.
+              </li>
+              <li>
+                Open <code className="text-foreground">chrome://extensions</code> (Chrome, Edge, Arc, or Brave), enable <strong className="text-foreground">Developer mode</strong>, click <strong className="text-foreground">Load unpacked</strong>, and select the unzipped folder.
+              </li>
+              <li>
+                Stay signed into <strong className="text-foreground">leetcode.com</strong>, paste your Sync Token into the extension popup, and click <strong className="text-foreground">Sync Recent</strong> or <strong className="text-foreground">Deep Scan All 150</strong>.
+              </li>
+              <li>
+                Future Accepted LeetCode submissions sync automatically with code, language, and runtime.
+              </li>
+            </ol>
+          </div>
+        </CardContent>
+      </Card>
 
       <ResetProgressDialog
         open={resetOpen}
