@@ -179,7 +179,7 @@ export function computeNextRevision(input: ComputeNextRevisionInput): ComputeNex
   }
 
   const prevInterval = currentSchedule.currentIntervalDays;
-  const scheduledForDate = currentSchedule.nextRevisionDate;
+  const scheduledForDate = currentSchedule.nextRevisionDate ?? localDate;
 
   const requiresReset =
     outcome !== 'Solved' ||
@@ -341,7 +341,9 @@ export function buildProblemProgressSummary(
   let revisionBucket: ProblemProgressSummary['revisionBucket'] = 'none';
   let daysOverdue = 0;
 
-  if (nextRevisionDate) {
+  if (schedule && schedule.status === 'active' && nextRevisionDate === null) {
+    revisionBucket = 'pinned';
+  } else if (nextRevisionDate) {
     const diff = diffDaysLocal(nextRevisionDate, todayLocalDate);
     if (diff > 0) {
       revisionBucket = 'overdue';

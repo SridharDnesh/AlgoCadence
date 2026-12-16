@@ -3,7 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { NEETCODE_150_CATEGORIES } from '@/data/neetcode150';
 import { db, ensureSeeded } from '@/db/database';
-import { repository } from '@/db/repository';
+import { repository, type ManualRevisionPlan } from '@/db/repository';
 import {
   computeSummaryStatsForProfile,
   fetchCloudSnapshot,
@@ -11,6 +11,7 @@ import {
   recordCloudAttempt,
   rescheduleCloudRevision,
   resetCloudProgress,
+  setCloudManualRevision,
   updateCloudProfile,
   type CloudProfile,
   type LeaderboardEntry,
@@ -66,6 +67,7 @@ export interface QuickLogInput {
   language?: ProgrammingLanguage;
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
+  manualRevision?: ManualRevisionPlan;
 }
 
 export function useAppState() {
@@ -178,6 +180,10 @@ export function useAppState() {
     ? cloudData?.profile.dailyGoal ?? 1
     : localData?.settings?.dailyProblemTarget ?? 1;
 
+  const preferredLanguage: ProgrammingLanguage = isCloudMode
+    ? cloudData?.profile.preferredLanguage ?? 'javascript'
+    : localData?.settings?.defaultLanguage ?? 'javascript';
+
   const revisionIntervals = useMemo(
     () =>
       isCloudMode
@@ -280,6 +286,9 @@ export function useAppState() {
       .sort((a, b) =>
         (a.nextRevisionDate ?? '').localeCompare(b.nextRevisionDate ?? ''),
       );
+    const pinnedRevisions = [...allSummaries]
+      .filter((s) => s.revisionBucket === 'pinned')
+      .sort((a, b) => a.problem.title.localeCompare(b.problem.title));
 
     const streaks = computeStreaks(activeAttempts, today);
     const xp = computeTotalXp(activeAttempts);
@@ -340,6 +349,7 @@ export function useAppState() {
       overdueRevisions,
       dueTodayRevisions,
       upcomingRevisions,
+      pinnedRevisions,
       streaks,
       xp,
       todaySolvedDistinct,
@@ -367,9 +377,10 @@ export function useAppState() {
           shortNote: input.shortNote,
           referenceLinks: input.referenceLinks,
           solutionCode: input.solutionCode,
-          language: input.language ?? 'javascript',
+          language: input.language ?? preferredLanguage,
           isRevisionAttempt: input.isRevisionAttempt,
           revealedPreviousSolution: input.revealedPreviousSolution,
+          manualRevision: input.manualRevision,
           currentSchedule,
           revisionIntervals,
           existingAttempts: activeAttempts,
@@ -387,13 +398,37 @@ export function useAppState() {
           shortNote: input.shortNote,
           referenceLinks: input.referenceLinks,
           solutionCode: input.solutionCode,
-          language: input.language ?? 'javascript',
+          language: input.language ?? preferredLanguage,
           isRevisionAttempt: input.isRevisionAttempt,
           revealedPreviousSolution: input.revealedPreviousSolution,
+          manualRevision: input.manualRevision,
         });
       }
     },
-    [user, isCloudMode, activeSchedules, revisionIntervals, activeAttempts, refreshCloud],
+    [
+      user,
+      isCloudMode,
+      activeSchedules,
+      revisionIntervals,
+      preferredLanguage,
+      activeAttempts,
+      refreshCloud,
+    ],
+  );
+
+  const setManualRevision = useCallback(
+    async (
+      problemSlug: string,
+      plan: { mode: 'off' | 'pinned' | 'date'; date?: string },
+    ) => {
+      if (user && isCloudMode) {
+        await setCloudManualRevision(user.id, problemSlug, plan);
+        await refreshCloud(user);
+      } else {
+        await repository.setManualRevision(`prob-${problemSlug}`, plan);
+      }
+    },
+    [user, isCloudMode, refreshCloud],
   );
 
   const rescheduleRevision = useCallback(
@@ -414,6 +449,7 @@ export function useAppState() {
         displayName: string;
         dailyGoal: number;
         showOnLeaderboard: boolean;
+        preferredLanguage: ProgrammingLanguage;
         revisionIntervals: number[];
       }>,
     ) => {
@@ -423,6 +459,9 @@ export function useAppState() {
       } else {
         await repository.updateSettings({
           ...(patch.dailyGoal !== undefined ? { dailyProblemTarget: patch.dailyGoal } : {}),
+          ...(patch.preferredLanguage !== undefined
+            ? { defaultLanguage: patch.preferredLanguage }
+            : {}),
           ...(patch.revisionIntervals !== undefined
             ? { revisionIntervalsDays: patch.revisionIntervals }
             : {}),
@@ -533,6 +572,7 @@ export function useAppState() {
     leaderboard,
     localGuestAttemptCount: localData?.attempts.length ?? 0,
     dailyGoal,
+    preferredLanguage,
     revisionIntervals,
     theme,
     setTheme: setThemeState,
@@ -541,6 +581,7 @@ export function useAppState() {
     ...derived,
     logAttempt,
     rescheduleRevision,
+    setManualRevision,
     updateProfileSettings,
     syncLocalGuestToCloud,
     resetAllProgress,

@@ -1,4 +1,5 @@
 import type { User } from '@supabase/supabase-js';
+import type { ManualRevisionPlan } from '@/db/repository';
 import { getTodayLocalDate } from '@/domain/dates';
 import { computeNextRevision, deriveProblemStatus } from '@/domain/srs';
 import { computeStreaks } from '@/domain/streaks';
@@ -19,6 +20,7 @@ export interface CloudProfile {
   displayName: string;
   dailyGoal: number;
   showOnLeaderboard: boolean;
+  preferredLanguage: ProgrammingLanguage;
   currentStreak: number;
   longestStreak: number;
   solvedCount: number;
@@ -43,6 +45,7 @@ interface DbProfileRow {
   display_name: string;
   daily_goal: number;
   show_on_leaderboard: boolean;
+  preferred_language?: ProgrammingLanguage;
   current_streak: number;
   longest_streak: number;
   solved_count: number;
@@ -77,7 +80,7 @@ interface DbScheduleRow {
   status: 'active' | 'mastered_maintenance' | 'paused';
   interval_index: number;
   current_interval_days: number;
-  next_revision_date: string;
+  next_revision_date: string | null;
   last_reviewed_date: string;
   consecutive_success_count: number;
   reset_count: number;
@@ -90,6 +93,7 @@ function mapProfile(row: DbProfileRow): CloudProfile {
     displayName: row.display_name,
     dailyGoal: row.daily_goal,
     showOnLeaderboard: row.show_on_leaderboard,
+    preferredLanguage: row.preferred_language ?? 'javascript',
     currentStreak: row.current_streak,
     longestStreak: row.longest_streak,
     solvedCount: row.solved_count,
@@ -164,6 +168,7 @@ export async function ensureCloudProfile(user: User): Promise<CloudProfile> {
       display_name: fallbackName,
       daily_goal: 1,
       show_on_leaderboard: false,
+      preferred_language: 'javascript',
       revision_intervals: [1, 3, 7, 14, 30],
     })
     .select('*')
@@ -270,6 +275,7 @@ export async function recordCloudAttempt(params: {
   language?: ProgrammingLanguage;
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
+  manualRevision?: ManualRevisionPlan;
   currentSchedule: RevisionSchedule | null;
   revisionIntervals: number[];
   existingAttempts: ProblemAttempt[];
@@ -322,37 +328,83 @@ export async function recordCloudAttempt(params: {
 
   if (attErr) throw attErr;
 
-  const { data: upsertedSchedule, error: schedErr } = await supabase
-    .from('revision_schedules')
-    .upsert(
-      {
-        user_id: params.userId,
-        problem_slug: params.problemSlug,
-        status: nextSchedule.status,
-        interval_index: nextSchedule.intervalIndex,
-        current_interval_days: nextSchedule.currentIntervalDays,
-        next_revision_date: nextSchedule.nextRevisionDate,
-        last_reviewed_date: nextSchedule.lastReviewedDate,
-        consecutive_success_count: nextSchedule.consecutiveSuccessCount,
-        reset_count: nextSchedule.resetCount,
-        updated_at: nowIso,
-      },
-      { onConflict: 'user_id,problem_slug' },
-    )
-    .select('*')
-    .single();
-
-  if (schedErr) throw schedErr;
-
   const newAttempts = [
     ...params.existingAttempts,
     mapAttempt(insertedAttempt as DbAttemptRow),
   ];
-  const mappedSched = mapSchedule(upsertedSchedule as DbScheduleRow);
-  const newSchedules = [
-    ...params.existingSchedules.filter((s) => s.problemId !== problemId),
-    mappedSched,
-  ];
+  let newSchedules = [...params.existingSchedules];
+
+  if (params.manualRevision) {
+    if (params.manualRevision.mode === 'off') {
+      const { error: delErr } = await supabase
+        .from('revision_schedules')
+        .delete()
+        .eq('user_id', params.userId)
+        .eq('problem_slug', params.problemSlug);
+      if (delErr) throw delErr;
+      newSchedules = newSchedules.filter((s) => s.problemId !== problemId);
+    } else if (
+      params.manualRevision.mode === 'pinned' ||
+      params.manualRevision.mode === 'date'
+    ) {
+      const targetDate =
+        params.manualRevision.mode === 'date' ? params.manualRevision.date : null;
+      const { data: upsertedSchedule, error: schedErr } = await supabase
+        .from('revision_schedules')
+        .upsert(
+          {
+            user_id: params.userId,
+            problem_slug: params.problemSlug,
+            status: 'active',
+            interval_index: params.currentSchedule?.intervalIndex ?? 0,
+            current_interval_days: params.currentSchedule?.currentIntervalDays ?? 1,
+            next_revision_date: targetDate,
+            last_reviewed_date: localDate,
+            consecutive_success_count:
+              params.currentSchedule?.consecutiveSuccessCount ?? 0,
+            reset_count: params.currentSchedule?.resetCount ?? 0,
+            updated_at: nowIso,
+          },
+          { onConflict: 'user_id,problem_slug' },
+        )
+        .select('*')
+        .single();
+      if (schedErr) throw schedErr;
+      const mappedSched = mapSchedule(upsertedSchedule as DbScheduleRow);
+      newSchedules = [
+        ...newSchedules.filter((s) => s.problemId !== problemId),
+        mappedSched,
+      ];
+    }
+    // 'keep' leaves revision_schedules unchanged
+  } else {
+    const { data: upsertedSchedule, error: schedErr } = await supabase
+      .from('revision_schedules')
+      .upsert(
+        {
+          user_id: params.userId,
+          problem_slug: params.problemSlug,
+          status: nextSchedule.status,
+          interval_index: nextSchedule.intervalIndex,
+          current_interval_days: nextSchedule.currentIntervalDays,
+          next_revision_date: nextSchedule.nextRevisionDate,
+          last_reviewed_date: nextSchedule.lastReviewedDate,
+          consecutive_success_count: nextSchedule.consecutiveSuccessCount,
+          reset_count: nextSchedule.resetCount,
+          updated_at: nowIso,
+        },
+        { onConflict: 'user_id,problem_slug' },
+      )
+      .select('*')
+      .single();
+
+    if (schedErr) throw schedErr;
+    const mappedSched = mapSchedule(upsertedSchedule as DbScheduleRow);
+    newSchedules = [
+      ...newSchedules.filter((s) => s.problemId !== problemId),
+      mappedSched,
+    ];
+  }
 
   const stats = computeSummaryStatsForProfile(newAttempts, newSchedules, localDate);
 
@@ -370,6 +422,41 @@ export async function recordCloudAttempt(params: {
     .eq('id', params.userId);
 
   if (profErr) throw profErr;
+}
+
+export async function setCloudManualRevision(
+  userId: string,
+  problemSlug: string,
+  plan: { mode: 'off' | 'pinned' | 'date'; date?: string },
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  if (plan.mode === 'off') {
+    const { error } = await supabase
+      .from('revision_schedules')
+      .delete()
+      .eq('user_id', userId)
+      .eq('problem_slug', problemSlug);
+    if (error) throw error;
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const nextDate = plan.mode === 'date' && plan.date ? plan.date : null;
+  const { error } = await supabase.from('revision_schedules').upsert(
+    {
+      user_id: userId,
+      problem_slug: problemSlug,
+      status: 'active',
+      interval_index: 0,
+      current_interval_days: 1,
+      next_revision_date: nextDate,
+      last_reviewed_date: getTodayLocalDate(),
+      updated_at: nowIso,
+    },
+    { onConflict: 'user_id,problem_slug' },
+  );
+  if (error) throw error;
 }
 
 export async function rescheduleCloudRevision(
@@ -402,6 +489,7 @@ export async function updateCloudProfile(
     displayName: string;
     dailyGoal: number;
     showOnLeaderboard: boolean;
+    preferredLanguage: ProgrammingLanguage;
     revisionIntervals: number[];
   }>,
 ): Promise<void> {
@@ -414,6 +502,8 @@ export async function updateCloudProfile(
   if (patch.dailyGoal !== undefined) payload.daily_goal = patch.dailyGoal;
   if (patch.showOnLeaderboard !== undefined)
     payload.show_on_leaderboard = patch.showOnLeaderboard;
+  if (patch.preferredLanguage !== undefined)
+    payload.preferred_language = patch.preferredLanguage;
   if (patch.revisionIntervals !== undefined)
     payload.revision_intervals = patch.revisionIntervals;
 

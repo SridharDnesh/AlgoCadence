@@ -290,11 +290,11 @@ export function OverviewPage({
             <div>
               <CardTitle>Today&apos;s Focus</CardTitle>
               <CardDescription>
-                Overdue reviews first, then due today, then your next roadmap problem
+                Your manual recall deck first, then your next roadmap problem
               </CardDescription>
             </div>
             <Button size="sm" variant="ghost" onClick={() => onNavigate('review')}>
-              Review Queue <ArrowRight className="h-3.5 w-3.5" />
+              Review Deck <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </CardHeader>
           <CardContent className="space-y-2.5">
@@ -322,9 +322,9 @@ export function OverviewPage({
                     key={`ov-${item.problem.id}`}
                     summary={item}
                     tag={
-                      <Badge variant="danger">
+                      <Badge variant="warning">
                         <AlertTriangle className="h-3 w-3" />
-                        Overdue {item.daysOverdue}d
+                        Ready ({item.daysOverdue}d)
                       </Badge>
                     }
                     actionLabel="Revise"
@@ -337,9 +337,9 @@ export function OverviewPage({
                     key={`due-${item.problem.id}`}
                     summary={item}
                     tag={
-                      <Badge variant="warning">
+                      <Badge variant="info">
                         <CalendarClock className="h-3 w-3" />
-                        Due Today
+                        Recall Today
                       </Badge>
                     }
                     actionLabel="Revise"

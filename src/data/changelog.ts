@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
 
 export const CHANGELOG_STORAGE_KEY = 'algocadence-last-seen-version';
 
@@ -16,6 +16,31 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.5.0',
+    date: '2026-12-16',
+    title: 'LeetCode-Style Workspace, Multi-Language & Manual Review Deck',
+    summary:
+      'Focused single-problem workspace with Python/JS/TS/Java/C++/Go support, formatted notes, Timeline prefill, and an interactive manual Recall Deck.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Replaced the side drawer with a dedicated full-focus split-pane Problem Workspace (live stopwatch timer, formatted notes preview, and full-height Monaco Editor).',
+      },
+      {
+        type: 'added',
+        text: 'Added multi-language code support (Python, JavaScript, TypeScript, Java, C++, Go) plus a Default Solution Language setting in Account & Settings.',
+      },
+      {
+        type: 'added',
+        text: 'Switched revision to a 100% manual Review Deck with an interactive Active Recall Flashcard Sprint, pin-anytime support, and smart opt-in suggestions after hints/struggles.',
+      },
+      {
+        type: 'fixed',
+        text: 'Fixed Timeline "Open Workspace" to prefill the clicked attempt’s code, language, formatted notes, and reference links, and added line breaks + Markdown formatting to notes.',
+      },
+    ],
+  },
   {
     version: '1.4.0',
     date: '2026-12-16',

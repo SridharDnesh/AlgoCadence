@@ -21,12 +21,13 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Switch } from '@/components/ui/controls';
-import { Input } from '@/components/ui/input';
+import { Input, SelectNative } from '@/components/ui/input';
+import { LANGUAGE_OPTIONS } from '@/data/languageOptions';
 import type { CloudProfile } from '@/db/cloudSync';
 import { repository } from '@/db/repository';
 import { downloadTextFile } from '@/lib/download';
 import { supabase } from '@/lib/supabase';
-import type { ThemeMode } from '@/types/domain';
+import type { ProgrammingLanguage, ThemeMode } from '@/types/domain';
 import { ResetProgressDialog } from './ResetProgressDialog';
 
 interface AccountPageProps {
@@ -35,6 +36,7 @@ interface AccountPageProps {
   isSupabaseConfigured: boolean;
   localGuestAttemptCount: number;
   dailyGoal: number;
+  preferredLanguage: ProgrammingLanguage;
   revisionIntervals: number[];
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -43,6 +45,7 @@ interface AccountPageProps {
       displayName: string;
       dailyGoal: number;
       showOnLeaderboard: boolean;
+      preferredLanguage: ProgrammingLanguage;
       revisionIntervals: number[];
     }>,
   ) => Promise<void>;
@@ -84,6 +87,7 @@ export function AccountPage({
   isSupabaseConfigured,
   localGuestAttemptCount,
   dailyGoal,
+  preferredLanguage,
   revisionIntervals,
   theme,
   onToggleTheme,
@@ -454,7 +458,27 @@ export function AccountPage({
 
             <div>
               <label className="mb-1 block text-xs text-muted-foreground">
-                Spaced Repetition Intervals (days)
+                Default Solution Language
+              </label>
+              <SelectNative
+                value={preferredLanguage}
+                onChange={(e) =>
+                  void onUpdateProfile({
+                    preferredLanguage: e.target.value as ProgrammingLanguage,
+                  })
+                }
+              >
+                {LANGUAGE_OPTIONS.map((lang) => (
+                  <option key={lang.id} value={lang.id}>
+                    {lang.label}
+                  </option>
+                ))}
+              </SelectNative>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">
+                Quick-Pick Revision Presets (days)
               </label>
               <div className="flex gap-2">
                 <Input

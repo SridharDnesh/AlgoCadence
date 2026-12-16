@@ -141,7 +141,7 @@ export const RevisionScheduleSchema = z.object({
   status: z.enum(['active', 'mastered_maintenance', 'paused']),
   intervalIndex: z.number().int().nonnegative(),
   currentIntervalDays: z.number().int().positive(),
-  nextRevisionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  nextRevisionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   lastReviewedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   consecutiveSuccessCount: z.number().int().nonnegative(),
   resetCount: z.number().int().nonnegative(),

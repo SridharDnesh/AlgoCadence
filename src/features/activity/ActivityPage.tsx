@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { NavSection } from '@/components/layout/SidebarShell';
 import { ContributionHeatmap } from '@/components/shared/ContributionHeatmap';
+import { FormattedNotes } from '@/components/shared/FormattedNotes';
 import { ReferenceLinkList } from '@/components/shared/ReferenceLinkList';
 import { DifficultyBadge } from '@/components/shared/StatusBadges';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
+import { getLanguageOption } from '@/data/languageOptions';
 import {
   addDaysLocal,
   formatDisplayDate,
@@ -33,7 +35,11 @@ interface ActivityPageProps {
   summaryBySlug: Map<string, ProblemProgressSummary>;
   streaks: { currentStreak: number; longestStreak: number; activeToday: boolean };
   today: string;
-  onOpenProblem: (summary: ProblemProgressSummary, isRevision: boolean) => void;
+  onOpenProblem: (
+    summary: ProblemProgressSummary,
+    isRevision: boolean,
+    attemptId?: string,
+  ) => void;
   onNavigate: (section: NavSection) => void;
 }
 
@@ -329,7 +335,11 @@ export function ActivityPage({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onOpenProblem(meta.summary, attempt.isRevisionAttempt)
+                                    onOpenProblem(
+                                      meta.summary,
+                                      attempt.isRevisionAttempt,
+                                      attempt.id,
+                                    )
                                   }
                                   className="text-left text-sm font-semibold text-foreground hover:text-primary hover:underline"
                                 >
@@ -374,9 +384,9 @@ export function ActivityPage({
                         </div>
 
                         {attempt.shortNote && (
-                          <p className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-foreground">
-                            {attempt.shortNote}
-                          </p>
+                          <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+                            <FormattedNotes content={attempt.shortNote} />
+                          </div>
                         )}
 
                         {attempt.referenceLinks && attempt.referenceLinks.length > 0 && (
@@ -394,7 +404,8 @@ export function ActivityPage({
                             {attempt.solutionCode && (
                               <span className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-foreground">
                                 <Code2 className="h-3 w-3 text-emerald-500" />
-                                JS Solution ({attempt.solutionCode.split('\n').length} lines)
+                                {getLanguageOption(attempt.language).label} (
+                                {attempt.solutionCode.split('\n').length} lines)
                               </span>
                             )}
                           </div>
@@ -416,10 +427,10 @@ export function ActivityPage({
                                   variant="outline"
                                   className="h-7 px-2.5 text-xs"
                                   onClick={() =>
-                                    onOpenProblem(meta.summary, false)
+                                    onOpenProblem(meta.summary, false, attempt.id)
                                   }
                                 >
-                                  Open Drawer
+                                  Open Workspace
                                 </Button>
                               </>
                             )}

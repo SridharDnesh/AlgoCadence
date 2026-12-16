@@ -120,7 +120,7 @@ export interface RevisionSchedule {
   status: RevisionScheduleStatus;
   intervalIndex: number;
   currentIntervalDays: number;
-  nextRevisionDate: string; // YYYY-MM-DD local calendar date
+  nextRevisionDate: string | null; // YYYY-MM-DD local calendar date, or null when pinned without date
   lastReviewedDate: string; // YYYY-MM-DD local calendar date
   consecutiveSuccessCount: number;
   resetCount: number;
@@ -203,7 +203,7 @@ export interface ProblemProgressSummary {
   lastAttemptDate: string | null;
   schedule: RevisionSchedule | null;
   nextRevisionDate: string | null;
-  revisionBucket: 'none' | 'overdue' | 'due_today' | 'upcoming';
+  revisionBucket: 'none' | 'overdue' | 'due_today' | 'upcoming' | 'pinned';
   daysOverdue: number;
   weaknessTagIds: string[];
 }

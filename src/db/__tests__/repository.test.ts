@@ -145,4 +145,48 @@ describe('DsaRepository & IndexedDB persistence', () => {
     expect(await testDb.problemAttempts.count()).toBe(1);
     expect(await testDb.dailyJournals.count()).toBe(1);
   });
+
+  it('supports manual revision modes (off, pinned, date) and Python attempts', async () => {
+    await repo.recordAttempt({
+      problemId: 'prob-valid-anagram',
+      localDate: '2026-12-16',
+      timeSpentMinutes: 12,
+      outcome: 'Solved',
+      assistanceLevel: 'Completely independent',
+      confidence: 5,
+      weaknessTagIds: [],
+      shortNote: 'Line 1\n- Bullet two',
+      solutionCode: 'class Solution:\n    pass',
+      language: 'python',
+      isRevisionAttempt: false,
+      revealedPreviousSolution: false,
+      manualRevision: { mode: 'off' },
+    });
+
+    expect(
+      await testDb.revisionSchedules.where('problemId').equals('prob-valid-anagram').count(),
+    ).toBe(0);
+
+    await repo.setManualRevision('prob-valid-anagram', { mode: 'pinned' });
+    const pinned = await testDb.revisionSchedules
+      .where('problemId')
+      .equals('prob-valid-anagram')
+      .first();
+    expect(pinned?.nextRevisionDate).toBeNull();
+
+    await repo.setManualRevision('prob-valid-anagram', {
+      mode: 'date',
+      date: '2026-12-20',
+    });
+    const dated = await testDb.revisionSchedules
+      .where('problemId')
+      .equals('prob-valid-anagram')
+      .first();
+    expect(dated?.nextRevisionDate).toBe('2026-12-20');
+
+    await repo.setManualRevision('prob-valid-anagram', { mode: 'off' });
+    expect(
+      await testDb.revisionSchedules.where('problemId').equals('prob-valid-anagram').count(),
+    ).toBe(0);
+  });
 });

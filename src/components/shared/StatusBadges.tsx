@@ -92,18 +92,21 @@ export function RevisionBucketBadge({
   daysOverdue,
   nextDate,
 }: {
-  bucket: 'none' | 'overdue' | 'due_today' | 'upcoming';
+  bucket: 'none' | 'overdue' | 'due_today' | 'upcoming' | 'pinned';
   daysOverdue: number;
   nextDate: string | null;
 }) {
   if (bucket === 'overdue') {
-    return <Badge variant="danger">{daysOverdue}d overdue</Badge>;
+    return <Badge variant="warning">Ready ({daysOverdue}d ago)</Badge>;
   }
   if (bucket === 'due_today') {
-    return <Badge variant="warning">Due today</Badge>;
+    return <Badge variant="info">Recall Today</Badge>;
+  }
+  if (bucket === 'pinned') {
+    return <Badge variant="info">In Review Deck</Badge>;
   }
   if (bucket === 'upcoming' && nextDate) {
-    return <Badge variant="outline">Next: {nextDate}</Badge>;
+    return <Badge variant="outline">Review: {nextDate}</Badge>;
   }
   return null;
 }

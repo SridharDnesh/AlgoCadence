@@ -14,10 +14,10 @@ import {
 import { AccountPage } from '@/features/account/AccountPage';
 import { ActivityPage } from '@/features/activity/ActivityPage';
 import { FriendsPage } from '@/features/friends/FriendsPage';
-import { AttemptModal } from '@/features/log/AttemptModal';
 import { OverviewPage } from '@/features/overview/OverviewPage';
 import { ReviewPage } from '@/features/review/ReviewPage';
 import { RoadmapPage } from '@/features/roadmap/RoadmapPage';
+import { ProblemWorkspace } from '@/features/workspace/ProblemWorkspace';
 import { useAppState, type QuickLogInput } from '@/hooks/useAppState';
 import type { ProblemProgressSummary } from '@/types/domain';
 
@@ -68,11 +68,11 @@ function AlgoCadenceApp() {
       window.location.hash.includes('access_token') || params.has('code');
     return params.get('resetConfirm') === '1' && hasAuthRedirect;
   });
-  const [attemptModal, setAttemptModal] = useState<{
-    open: boolean;
-    slug: string | null;
+  const [workspaceTarget, setWorkspaceTarget] = useState<{
+    slug: string;
     isRevision: boolean;
-  }>({ open: false, slug: null, isRevision: false });
+    attemptId?: string;
+  } | null>(null);
   const [celebration, setCelebration] = useState<CelebrationState | null>(null);
   const [changelogModal, setChangelogModal] = useState<{
     open: boolean;
@@ -100,40 +100,77 @@ function AlgoCadenceApp() {
     );
   }
 
-  const openAttemptModal = (summary: ProblemProgressSummary, isRevision: boolean) => {
-    setAttemptModal({
-      open: true,
+  const openProblemWorkspace = (
+    summary: ProblemProgressSummary,
+    isRevision: boolean,
+    attemptId?: string,
+  ) => {
+    setWorkspaceTarget({
       slug: summary.problem.slug,
       isRevision,
+      attemptId,
     });
+  };
+
+  const handleNavigate = (next: NavSection) => {
+    setWorkspaceTarget(null);
+    setSection(next);
   };
 
   const handleLogSubmit = async (
     input: QuickLogInput,
-    meta: { xpEarned: number; nextDays: number; isMastered: boolean },
+    meta: {
+      xpEarned: number;
+      nextDate: string | null;
+      isPinned: boolean;
+      isCleared: boolean;
+    },
   ) => {
     await state.logAttempt(input);
-    const title = state.summaryBySlug.get(input.problemSlug)?.problem.title ?? 'Attempt saved';
+    const title =
+      state.summaryBySlug.get(input.problemSlug)?.problem.title ?? 'Attempt saved';
+    const subtitle = meta.isCleared
+      ? 'Cleared from Review Deck'
+      : meta.isPinned
+        ? 'Pinned in Review Deck'
+        : meta.nextDate
+          ? `Recall set for ${meta.nextDate}`
+          : 'Saved';
     setCelebration({
-      title: meta.isMastered ? `${title} — Mastered!` : `${title} logged`,
-      subtitle: `Next review in ${meta.nextDays} day${meta.nextDays === 1 ? '' : 's'}`,
+      title: `${title} saved`,
+      subtitle,
       xpEarned: meta.xpEarned,
       isSolved: input.outcome === 'Solved',
     });
+    setWorkspaceTarget(null);
     window.setTimeout(() => setCelebration(null), 3500);
   };
 
-  const targetSummary = attemptModal.slug
-    ? state.summaryBySlug.get(attemptModal.slug) ?? null
+  const targetSummary = workspaceTarget
+    ? state.summaryBySlug.get(workspaceTarget.slug) ?? null
     : null;
   const targetAttempts = targetSummary
     ? state.attemptsByProblem.get(targetSummary.problem.id) ?? []
     : [];
+  const targetCategory = targetSummary
+    ? state.units.find((u) =>
+        u.nodes.some((n) => n.slug === targetSummary.problem.slug),
+      )?.name
+    : undefined;
+
+  const sectionLabelMap: Record<NavSection, string> = {
+    overview: 'Overview',
+    roadmap: 'Roadmap',
+    review: 'Review Deck',
+    activity: 'Timeline',
+    friends: 'Friends',
+    account: 'Account',
+  };
 
   return (
     <SidebarShell
       activeSection={section}
-      onNavigate={setSection}
+      onNavigate={handleNavigate}
       theme={state.theme}
       onToggleTheme={() =>
         state.setTheme(state.theme === 'dark' ? 'light' : 'dark')
@@ -152,107 +189,120 @@ function AlgoCadenceApp() {
         </div>
       )}
 
-      {section === 'overview' && (
-        <OverviewPage
-          units={state.units}
-          allSummaries={state.allSummaries}
-          attempts={state.activeAttempts}
-          today={state.today}
-          overdueRevisions={state.overdueRevisions}
-          dueTodayRevisions={state.dueTodayRevisions}
-          continueTarget={state.continueTarget}
-          streaks={state.streaks}
-          xp={state.xp}
-          todaySolvedDistinct={state.todaySolvedDistinct}
-          dailyGoal={state.dailyGoal}
-          totalSolved={state.totalSolved}
-          totalMastered={state.totalMastered}
-          byDifficulty={state.byDifficulty}
-          onStartAttempt={openAttemptModal}
-          onNavigate={setSection}
-        />
-      )}
-
-      {section === 'roadmap' && (
-        <RoadmapPage
-          units={state.units}
-          totalSolved={state.totalSolved}
-          onStartAttempt={openAttemptModal}
-        />
-      )}
-
-      {section === 'review' && (
-        <ReviewPage
-          overdue={state.overdueRevisions}
-          dueToday={state.dueTodayRevisions}
-          upcoming={state.upcomingRevisions}
-          today={state.today}
-          onStartRevision={(s) => openAttemptModal(s, true)}
-          onReschedule={state.rescheduleRevision}
-        />
-      )}
-
-      {section === 'activity' && (
-        <ActivityPage
-          attempts={state.activeAttempts}
-          units={state.units}
-          summaryBySlug={state.summaryBySlug}
-          streaks={state.streaks}
-          today={state.today}
-          onOpenProblem={openAttemptModal}
-          onNavigate={setSection}
-        />
-      )}
-
-      {section === 'friends' && (
-        <FriendsPage
-          isCloudMode={state.isCloudMode}
-          userId={state.user?.id ?? null}
-          profile={state.profile}
-          leaderboard={state.leaderboard}
-          onToggleLeaderboard={(enabled) =>
-            state.updateProfileSettings({ showOnLeaderboard: enabled })
-          }
-          onGoToAccount={() => setSection('account')}
-        />
-      )}
-
-      {section === 'account' && (
-        <AccountPage
-          user={state.user}
-          profile={state.profile}
-          isSupabaseConfigured={state.isSupabaseConfigured}
-          localGuestAttemptCount={state.localGuestAttemptCount}
-          dailyGoal={state.dailyGoal}
+      {workspaceTarget && targetSummary ? (
+        <ProblemWorkspace
+          summary={targetSummary}
+          categoryName={targetCategory}
+          pastAttempts={targetAttempts}
+          preferredLanguage={state.preferredLanguage}
           revisionIntervals={state.revisionIntervals}
           theme={state.theme}
-          onToggleTheme={() =>
-            state.setTheme(state.theme === 'dark' ? 'light' : 'dark')
-          }
-          onUpdateProfile={state.updateProfileSettings}
-          onSyncLocalToCloud={state.syncLocalGuestToCloud}
-          onResetProgress={state.resetAllProgress}
-          initialResetDialogOpen={emailResetVerified}
-          emailLinkVerifiedForReset={emailResetVerified}
-          onClearResetConfirmUrl={() => {
-            setEmailResetVerified(false);
-            const url = new URL(window.location.href);
-            url.searchParams.delete('resetConfirm');
-            window.history.replaceState({}, '', url.toString());
-          }}
+          isRevisionMode={workspaceTarget.isRevision}
+          initialAttemptId={workspaceTarget.attemptId ?? null}
+          backLabel={sectionLabelMap[section]}
+          onBack={() => setWorkspaceTarget(null)}
+          onSubmitAttempt={handleLogSubmit}
+          onSetManualRevision={state.setManualRevision}
         />
-      )}
+      ) : (
+        <>
+          {section === 'overview' && (
+            <OverviewPage
+              units={state.units}
+              allSummaries={state.allSummaries}
+              attempts={state.activeAttempts}
+              today={state.today}
+              overdueRevisions={state.overdueRevisions}
+              dueTodayRevisions={state.dueTodayRevisions}
+              continueTarget={state.continueTarget}
+              streaks={state.streaks}
+              xp={state.xp}
+              todaySolvedDistinct={state.todaySolvedDistinct}
+              dailyGoal={state.dailyGoal}
+              totalSolved={state.totalSolved}
+              totalMastered={state.totalMastered}
+              byDifficulty={state.byDifficulty}
+              onStartAttempt={openProblemWorkspace}
+              onNavigate={handleNavigate}
+            />
+          )}
 
-      <AttemptModal
-        open={attemptModal.open}
-        onOpenChange={(open) => setAttemptModal((prev) => ({ ...prev, open }))}
-        summary={targetSummary}
-        pastAttempts={targetAttempts}
-        revisionIntervals={state.revisionIntervals}
-        theme={state.theme}
-        isRevisionMode={attemptModal.isRevision}
-        onSubmit={handleLogSubmit}
-      />
+          {section === 'roadmap' && (
+            <RoadmapPage
+              units={state.units}
+              totalSolved={state.totalSolved}
+              onStartAttempt={openProblemWorkspace}
+              onSetManualRevision={state.setManualRevision}
+            />
+          )}
+
+          {section === 'review' && (
+            <ReviewPage
+              overdue={state.overdueRevisions}
+              dueToday={state.dueTodayRevisions}
+              pinned={state.pinnedRevisions}
+              upcoming={state.upcomingRevisions}
+              attemptsByProblem={state.attemptsByProblem}
+              today={state.today}
+              onStartRevision={(s) => openProblemWorkspace(s, true)}
+              onSetManualRevision={state.setManualRevision}
+              onNavigateRoadmap={() => handleNavigate('roadmap')}
+            />
+          )}
+
+          {section === 'activity' && (
+            <ActivityPage
+              attempts={state.activeAttempts}
+              units={state.units}
+              summaryBySlug={state.summaryBySlug}
+              streaks={state.streaks}
+              today={state.today}
+              onOpenProblem={openProblemWorkspace}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {section === 'friends' && (
+            <FriendsPage
+              isCloudMode={state.isCloudMode}
+              userId={state.user?.id ?? null}
+              profile={state.profile}
+              leaderboard={state.leaderboard}
+              onToggleLeaderboard={(enabled) =>
+                state.updateProfileSettings({ showOnLeaderboard: enabled })
+              }
+              onGoToAccount={() => handleNavigate('account')}
+            />
+          )}
+
+          {section === 'account' && (
+            <AccountPage
+              user={state.user}
+              profile={state.profile}
+              isSupabaseConfigured={state.isSupabaseConfigured}
+              localGuestAttemptCount={state.localGuestAttemptCount}
+              dailyGoal={state.dailyGoal}
+              preferredLanguage={state.preferredLanguage}
+              revisionIntervals={state.revisionIntervals}
+              theme={state.theme}
+              onToggleTheme={() =>
+                state.setTheme(state.theme === 'dark' ? 'light' : 'dark')
+              }
+              onUpdateProfile={state.updateProfileSettings}
+              onSyncLocalToCloud={state.syncLocalGuestToCloud}
+              onResetProgress={state.resetAllProgress}
+              initialResetDialogOpen={emailResetVerified}
+              emailLinkVerifiedForReset={emailResetVerified}
+              onClearResetConfirmUrl={() => {
+                setEmailResetVerified(false);
+                const url = new URL(window.location.href);
+                url.searchParams.delete('resetConfirm');
+                window.history.replaceState({}, '', url.toString());
+              }}
+            />
+          )}
+        </>
+      )}
 
       <CelebrationToast celebration={celebration} />
 

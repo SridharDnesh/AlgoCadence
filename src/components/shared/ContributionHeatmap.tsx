@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Trophy } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -57,6 +57,14 @@ export function ContributionHeatmap({
   headerAction,
 }: ContributionHeatmapProps) {
   const [hoveredCell, setHoveredCell] = useState<DailyActivityCell | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollLeft = el.scrollWidth;
+    }
+  }, [weeksCount]);
 
   const { columns, totalAttemptsInWindow, activeDaysInWindow } = useMemo(() => {
     const todayDate = parseLocalDate(today);
@@ -170,7 +178,7 @@ export function ContributionHeatmap({
 
       <CardContent className="space-y-3">
         {/* Scrollable GitHub-style Matrix */}
-        <div className="overflow-x-auto pb-1">
+        <div ref={scrollContainerRef} className="overflow-x-auto pb-1">
           <div className="inline-flex min-w-full flex-col gap-1.5">
             {/* Month Labels */}
             <div className="flex items-center pl-8">

@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
+  Bookmark,
+  BookmarkCheck,
   ChevronDown,
   ChevronRight,
   ExternalLink,
@@ -28,12 +30,17 @@ interface RoadmapPageProps {
   units: LearningUnit[];
   totalSolved: number;
   onStartAttempt: (summary: ProblemProgressSummary, isRevision: boolean) => void;
+  onSetManualRevision: (
+    problemSlug: string,
+    plan: { mode: 'off' | 'pinned' | 'date'; date?: string },
+  ) => Promise<void>;
 }
 
 export function RoadmapPage({
   units,
   totalSolved,
   onStartAttempt,
+  onSetManualRevision,
 }: RoadmapPageProps) {
   const [viewMode, setViewMode] = useState<'structured' | 'list'>('structured');
   const [search, setSearch] = useState('');
@@ -183,6 +190,14 @@ export function RoadmapPage({
                             node.summary.attemptCount > 0,
                           )
                         }
+                        onTogglePin={() =>
+                          void onSetManualRevision(
+                            node.slug,
+                            node.summary.revisionBucket === 'none'
+                              ? { mode: 'pinned' }
+                              : { mode: 'off' },
+                          )
+                        }
                       />
                     ))}
                   </div>
@@ -211,6 +226,14 @@ export function RoadmapPage({
                   onLog={() =>
                     onStartAttempt(node.summary, node.summary.attemptCount > 0)
                   }
+                  onTogglePin={() =>
+                    void onSetManualRevision(
+                      node.slug,
+                      node.summary.revisionBucket === 'none'
+                        ? { mode: 'pinned' }
+                        : { mode: 'off' },
+                    )
+                  }
                 />
               ))
             )}
@@ -225,10 +248,12 @@ function ProblemRow({
   node,
   showCategory = false,
   onLog,
+  onTogglePin,
 }: {
   node: UnitNode;
   showCategory?: boolean;
   onLog: () => void;
+  onTogglePin: () => void;
 }) {
   const { summary, categoryName } = node;
   return (
@@ -269,6 +294,29 @@ function ProblemRow({
       </div>
 
       <div className="flex items-center gap-1.5">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+          onClick={onTogglePin}
+          title={
+            summary.revisionBucket === 'none'
+              ? 'Pin to Review Deck'
+              : 'Remove from Review Deck'
+          }
+          aria-label={
+            summary.revisionBucket === 'none'
+              ? `Pin ${summary.problem.title} for review`
+              : `Remove ${summary.problem.title} from review`
+          }
+        >
+          {summary.revisionBucket === 'none' ? (
+            <Bookmark className="h-3.5 w-3.5" />
+          ) : (
+            <BookmarkCheck className="h-3.5 w-3.5 text-emerald-500" />
+          )}
+        </Button>
+
         <Button
           size="sm"
           variant="outline"

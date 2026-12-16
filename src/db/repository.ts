@@ -36,6 +36,12 @@ export function createId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+export type ManualRevisionPlan =
+  | { mode: 'off' }
+  | { mode: 'pinned' }
+  | { mode: 'date'; date: string }
+  | { mode: 'keep' };
+
 export interface RecordAttemptInput {
   problemId: string;
   attemptedAt?: string;
@@ -49,6 +55,7 @@ export interface RecordAttemptInput {
   referenceLinks?: ReferenceLink[];
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
+  manualRevision?: ManualRevisionPlan;
   initialThoughtProcess?: string;
   problemUnderstanding?: string;
   bruteForceApproach?: string;
@@ -128,33 +135,109 @@ export class DsaRepository {
             .equals(input.problemId)
             .first()) ?? null;
 
-        const { nextSchedule, historyEntry } = computeNextRevision({
-          problemId: input.problemId,
-          localDate,
-          outcome: input.outcome,
-          assistanceLevel: input.assistanceLevel,
-          confidence: input.confidence,
-          currentSchedule: existingSchedule,
-          intervalsDays,
-          masteryCriteria,
-          nowIso,
-          shortNote: attempt.shortNote || undefined,
-        });
-
         await this.database.problemAttempts.put(attempt);
-        await this.database.revisionSchedules.put({
-          id: existingSchedule?.id ?? createId('sched'),
-          ...nextSchedule,
-        });
-        await this.database.revisionHistory.put({
-          id: createId('revh'),
-          attemptId,
-          ...historyEntry,
-        });
+
+        if (input.manualRevision) {
+          if (input.manualRevision.mode === 'off') {
+            await this.database.revisionSchedules
+              .where('problemId')
+              .equals(input.problemId)
+              .delete();
+          } else if (input.manualRevision.mode === 'pinned') {
+            await this.database.revisionSchedules.put({
+              id: existingSchedule?.id ?? createId('sched'),
+              problemId: input.problemId,
+              status: 'active',
+              intervalIndex: existingSchedule?.intervalIndex ?? 0,
+              currentIntervalDays: 1,
+              nextRevisionDate: null,
+              lastReviewedDate: localDate,
+              consecutiveSuccessCount: existingSchedule?.consecutiveSuccessCount ?? 0,
+              resetCount: existingSchedule?.resetCount ?? 0,
+              updatedAt: nowIso,
+            });
+          } else if (input.manualRevision.mode === 'date') {
+            await this.database.revisionSchedules.put({
+              id: existingSchedule?.id ?? createId('sched'),
+              problemId: input.problemId,
+              status: 'active',
+              intervalIndex: existingSchedule?.intervalIndex ?? 0,
+              currentIntervalDays: existingSchedule?.currentIntervalDays ?? 1,
+              nextRevisionDate: input.manualRevision.date,
+              lastReviewedDate: localDate,
+              consecutiveSuccessCount: existingSchedule?.consecutiveSuccessCount ?? 0,
+              resetCount: existingSchedule?.resetCount ?? 0,
+              updatedAt: nowIso,
+            });
+          }
+          // mode === 'keep' leaves existingSchedule untouched
+        } else {
+          const { nextSchedule, historyEntry } = computeNextRevision({
+            problemId: input.problemId,
+            localDate,
+            outcome: input.outcome,
+            assistanceLevel: input.assistanceLevel,
+            confidence: input.confidence,
+            currentSchedule: existingSchedule,
+            intervalsDays,
+            masteryCriteria,
+            nowIso,
+            shortNote: attempt.shortNote || undefined,
+          });
+
+          await this.database.revisionSchedules.put({
+            id: existingSchedule?.id ?? createId('sched'),
+            ...nextSchedule,
+          });
+          await this.database.revisionHistory.put({
+            id: createId('revh'),
+            attemptId,
+            ...historyEntry,
+          });
+        }
       },
     );
 
     return attempt;
+  }
+
+  async setManualRevision(
+    problemId: string,
+    plan: { mode: 'off' | 'pinned' | 'date'; date?: string },
+    note?: string,
+  ): Promise<void> {
+    if (plan.mode === 'off') {
+      await this.database.revisionSchedules
+        .where('problemId')
+        .equals(problemId)
+        .delete();
+      return;
+    }
+
+    if (plan.mode === 'date' && plan.date) {
+      await this.rescheduleRevision(problemId, plan.date, note);
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const today = formatLocalDate(new Date());
+    const existing = await this.database.revisionSchedules
+      .where('problemId')
+      .equals(problemId)
+      .first();
+
+    await this.database.revisionSchedules.put({
+      id: existing?.id ?? createId('sched'),
+      problemId,
+      status: 'active',
+      intervalIndex: existing?.intervalIndex ?? 0,
+      currentIntervalDays: 1,
+      nextRevisionDate: null,
+      lastReviewedDate: existing?.lastReviewedDate ?? today,
+      consecutiveSuccessCount: existing?.consecutiveSuccessCount ?? 0,
+      resetCount: existing?.resetCount ?? 0,
+      updatedAt: nowIso,
+    });
   }
 
   async rescheduleRevision(
