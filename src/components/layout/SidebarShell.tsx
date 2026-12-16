@@ -9,6 +9,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  ScrollText,
   Settings as SettingsIcon,
   Sun,
   Trophy,
@@ -17,6 +18,7 @@ import {
 import { LogoMark } from '@/components/Logo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { APP_VERSION } from '@/data/changelog';
 import { cn } from '@/lib/utils';
 import type { ThemeMode } from '@/types/domain';
 
@@ -33,6 +35,7 @@ interface SidebarShellProps {
   activeToday: boolean;
   xp: number;
   isCloudMode: boolean;
+  onOpenChangelog: () => void;
   children: ReactNode;
 }
 
@@ -47,6 +50,7 @@ export function SidebarShell({
   activeToday,
   xp,
   isCloudMode,
+  onOpenChangelog,
   children,
 }: SidebarShellProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -98,9 +102,19 @@ export function SidebarShell({
                     <p className="truncate text-sm font-semibold tracking-tight">
                       AlgoCadence
                     </p>
-                    <p className="truncate text-[11px] text-muted-foreground">
-                      NeetCode 150
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[11px] text-muted-foreground">
+                        NeetCode 150
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onOpenChangelog}
+                        className="shrink-0 rounded border border-border bg-muted/70 px-1 py-px font-mono text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                        title="View release changelog"
+                      >
+                        v{APP_VERSION}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -213,19 +227,37 @@ export function SidebarShell({
                 </button>
               )}
 
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-muted-foreground"
-                onClick={onToggleTheme}
-                aria-label="Toggle theme"
-              >
-                {theme === 'dark' ? (
-                  <Sun className="h-4 w-4" />
-                ) : (
-                  <Moon className="h-4 w-4" />
+              <div
+                className={cn(
+                  'flex items-center gap-1',
+                  collapsed && 'flex-col',
                 )}
-              </Button>
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground"
+                  onClick={onOpenChangelog}
+                  aria-label="View changelog"
+                  title={`Changelog (v${APP_VERSION})`}
+                >
+                  <ScrollText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground"
+                  onClick={onToggleTheme}
+                  aria-label="Toggle theme"
+                  title="Toggle theme"
+                >
+                  {theme === 'dark' ? (
+                    <Sun className="h-4 w-4" />
+                  ) : (
+                    <Moon className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
@@ -266,6 +298,16 @@ export function SidebarShell({
               <Zap className="h-3.5 w-3.5" />
               {xp}
             </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground"
+              onClick={onOpenChangelog}
+              aria-label="View changelog"
+              title={`Changelog (v${APP_VERSION})`}
+            >
+              <ScrollText className="h-4 w-4" />
+            </Button>
             <Button
               variant="ghost"
               size="icon"

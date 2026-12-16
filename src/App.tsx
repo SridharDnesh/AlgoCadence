@@ -4,7 +4,13 @@ import {
   CelebrationToast,
   type CelebrationState,
 } from '@/components/shared/CelebrationToast';
+import { ChangelogModal } from '@/components/shared/ChangelogModal';
 import { Button } from '@/components/ui/button';
+import {
+  APP_VERSION,
+  hasSeenVersion,
+  markVersionSeen,
+} from '@/data/changelog';
 import { AccountPage } from '@/features/account/AccountPage';
 import { FriendsPage } from '@/features/friends/FriendsPage';
 import { AttemptModal } from '@/features/log/AttemptModal';
@@ -67,12 +73,23 @@ function AlgoCadenceApp() {
     isRevision: boolean;
   }>({ open: false, slug: null, isRevision: false });
   const [celebration, setCelebration] = useState<CelebrationState | null>(null);
+  const [changelogModal, setChangelogModal] = useState<{
+    open: boolean;
+    showAll: boolean;
+  }>({ open: false, showAll: false });
 
   useEffect(() => {
     if (emailResetVerified && state.user) {
       setSection('account');
     }
   }, [emailResetVerified, state.user]);
+
+  useEffect(() => {
+    if (state.authReady && !emailResetVerified && !hasSeenVersion(APP_VERSION)) {
+      markVersionSeen(APP_VERSION);
+      setChangelogModal({ open: true, showAll: false });
+    }
+  }, [state.authReady, emailResetVerified]);
 
   if (!state.authReady) {
     return (
@@ -126,6 +143,7 @@ function AlgoCadenceApp() {
       activeToday={state.streaks.activeToday}
       xp={state.xp}
       isCloudMode={state.isCloudMode}
+      onOpenChangelog={() => setChangelogModal({ open: true, showAll: true })}
     >
       {state.cloudError && (
         <div className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-400">
@@ -222,6 +240,14 @@ function AlgoCadenceApp() {
       />
 
       <CelebrationToast celebration={celebration} />
+
+      <ChangelogModal
+        open={changelogModal.open}
+        onOpenChange={(open) =>
+          setChangelogModal((prev) => ({ ...prev, open }))
+        }
+        initialShowAll={changelogModal.showAll}
+      />
     </SidebarShell>
   );
 }

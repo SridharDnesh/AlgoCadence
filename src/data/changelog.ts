@@ -1,0 +1,141 @@
+export const APP_VERSION = '1.3.0';
+
+export const CHANGELOG_STORAGE_KEY = 'algocadence-last-seen-version';
+
+export interface ChangelogChange {
+  type: 'added' | 'improved' | 'fixed';
+  text: string;
+}
+
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  title: string;
+  summary: string;
+  changes: ChangelogChange[];
+}
+
+export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.3.0',
+    date: '2026-12-16',
+    title: 'Monaco JS Editor, Hint References & Changelog',
+    summary:
+      'Capture your JavaScript solution code and learning resources on every attempt, plus track product updates in-app.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Restored lazy-loaded Monaco Editor in the Attempt Drawer for JavaScript solution code with Copy, Load Previous, and Reuse shortcuts.',
+      },
+      {
+        type: 'added',
+        text: 'Added Hint / Learning References on each attempt to attach YouTube videos and blog links (synced to Supabase).',
+      },
+      {
+        type: 'added',
+        text: 'Added app version tag, one-time release notes popup on update, and a dedicated Changelog viewer.',
+      },
+      {
+        type: 'improved',
+        text: 'Active-recall mode now keeps previous reference links and solution code hidden until you explicitly reveal them.',
+      },
+    ],
+  },
+  {
+    version: '1.2.0',
+    date: '2026-12-11',
+    title: 'AlgoCadence Brand Mark & Slide-Over Logger',
+    summary:
+      'Refined the visual identity and gave attempt logging room to breathe on both desktop and mobile.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Designed custom AlgoCadence geometric SVG logo and browser favicon.',
+      },
+      {
+        type: 'improved',
+        text: 'Redesigned Attempt Logger into a full-height slide-over drawer with separate Log Attempt and Past Attempts tabs.',
+      },
+    ],
+  },
+  {
+    version: '1.1.0',
+    date: '2026-12-11',
+    title: 'Cloud Sync, Google OAuth & Friends Leaderboard',
+    summary:
+      'Cross-device sync powered by Supabase so you can study on mobile and desktop and stay consistent with friends.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Added one-click Google OAuth and email/password authentication with automatic guest-attempt migration.',
+      },
+      {
+        type: 'added',
+        text: 'Added opt-in Friends & Family leaderboard ranked by streak and XP.',
+      },
+      {
+        type: 'added',
+        text: 'Added email-verified / safety-code confirmation flow for resetting progress.',
+      },
+      {
+        type: 'improved',
+        text: 'Added subtle Linear/Vercel dark-zinc UI animations for progress bars, streaks, and XP toasts.',
+      },
+    ],
+  },
+  {
+    version: '1.0.0',
+    date: '2026-12-10',
+    title: 'Initial AlgoCadence Release',
+    summary:
+      'Focused NeetCode 150 DSA preparation system with active-recall spaced repetition and local IndexedDB storage.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Preloaded the full NeetCode 150 roadmap organized by 18 pattern categories with LeetCode links.',
+      },
+      {
+        type: 'added',
+        text: 'Built streak tracking, XP scoring, Overview dashboard, and spaced repetition review queue.',
+      },
+    ],
+  },
+];
+
+export interface KeyValueStorage {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+}
+
+function resolveStorage(storage?: KeyValueStorage): KeyValueStorage | null {
+  if (storage) return storage;
+  if (typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function') {
+    return window.localStorage;
+  }
+  return null;
+}
+
+export function hasSeenVersion(
+  version: string = APP_VERSION,
+  storage?: KeyValueStorage,
+): boolean {
+  try {
+    const target = resolveStorage(storage);
+    if (!target) return true;
+    return target.getItem(CHANGELOG_STORAGE_KEY) === version;
+  } catch {
+    return true;
+  }
+}
+
+export function markVersionSeen(
+  version: string = APP_VERSION,
+  storage?: KeyValueStorage,
+): void {
+  try {
+    const target = resolveStorage(storage);
+    target?.setItem(CHANGELOG_STORAGE_KEY, version);
+  } catch {
+    // Ignore storage quota / restricted privacy mode errors
+  }
+}
