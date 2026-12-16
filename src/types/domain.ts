@@ -75,6 +75,12 @@ export interface Problem {
   updatedAt: string;
 }
 
+export interface ReferenceLink {
+  url: string;
+  label?: string;
+  kind?: 'youtube' | 'article';
+}
+
 export interface ProblemAttempt {
   id: string;
   problemId: string;
@@ -86,6 +92,7 @@ export interface ProblemAttempt {
   confidence: ConfidenceRating;
   weaknessTagIds: string[];
   shortNote: string;
+  referenceLinks?: ReferenceLink[];
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
 

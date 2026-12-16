@@ -14,6 +14,7 @@ import type {
   Problem,
   ProblemAttempt,
   ProgrammingLanguage,
+  ReferenceLink,
   Roadmap,
   RoadmapCategory,
   RoadmapProblem,
@@ -45,6 +46,7 @@ export interface RecordAttemptInput {
   confidence: ConfidenceRating;
   weaknessTagIds: string[];
   shortNote: string;
+  referenceLinks?: ReferenceLink[];
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
   initialThoughtProcess?: string;
@@ -82,6 +84,10 @@ export class DsaRepository {
       confidence: input.confidence,
       weaknessTagIds: Array.from(new Set(input.weaknessTagIds)),
       shortNote: input.shortNote.trim(),
+      referenceLinks:
+        input.referenceLinks && input.referenceLinks.length > 0
+          ? input.referenceLinks
+          : undefined,
       isRevisionAttempt: input.isRevisionAttempt,
       revealedPreviousSolution: input.revealedPreviousSolution,
       initialThoughtProcess: input.initialThoughtProcess?.trim() || undefined,

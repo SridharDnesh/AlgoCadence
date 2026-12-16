@@ -28,6 +28,8 @@ import type {
   Problem,
   ProblemAttempt,
   ProblemProgressSummary,
+  ProgrammingLanguage,
+  ReferenceLink,
   RevisionSchedule,
   ThemeMode,
 } from '@/types/domain';
@@ -59,6 +61,9 @@ export interface QuickLogInput {
   assistanceLevel: AssistanceLevel;
   confidence: ConfidenceRating;
   shortNote: string;
+  referenceLinks?: ReferenceLink[];
+  solutionCode?: string;
+  language?: ProgrammingLanguage;
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
 }
@@ -360,6 +365,9 @@ export function useAppState() {
           assistanceLevel: input.assistanceLevel,
           confidence: input.confidence,
           shortNote: input.shortNote,
+          referenceLinks: input.referenceLinks,
+          solutionCode: input.solutionCode,
+          language: input.language ?? 'javascript',
           isRevisionAttempt: input.isRevisionAttempt,
           revealedPreviousSolution: input.revealedPreviousSolution,
           currentSchedule,
@@ -377,6 +385,9 @@ export function useAppState() {
           confidence: input.confidence,
           weaknessTagIds: [],
           shortNote: input.shortNote,
+          referenceLinks: input.referenceLinks,
+          solutionCode: input.solutionCode,
+          language: input.language ?? 'javascript',
           isRevisionAttempt: input.isRevisionAttempt,
           revealedPreviousSolution: input.revealedPreviousSolution,
         });
@@ -442,6 +453,9 @@ export function useAppState() {
       assistance_level: a.assistanceLevel,
       confidence: a.confidence,
       short_note: a.shortNote,
+      solution_code: a.solutionCode?.trim() ? a.solutionCode : null,
+      language: a.language ?? 'javascript',
+      reference_links: a.referenceLinks ?? [],
       is_revision_attempt: a.isRevisionAttempt,
       revealed_previous_solution: a.revealedPreviousSolution,
     }));

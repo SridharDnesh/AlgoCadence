@@ -216,6 +216,7 @@ function AlgoCadenceApp() {
         summary={targetSummary}
         pastAttempts={targetAttempts}
         revisionIntervals={state.revisionIntervals}
+        theme={state.theme}
         isRevisionMode={attemptModal.isRevision}
         onSubmit={handleLogSubmit}
       />

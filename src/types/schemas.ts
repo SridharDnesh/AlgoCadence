@@ -100,6 +100,12 @@ export const ProblemSchema = z.object({
   updatedAt: z.string(),
 });
 
+export const ReferenceLinkSchema = z.object({
+  url: z.string().url(),
+  label: z.string().optional(),
+  kind: z.enum(['youtube', 'article']).optional(),
+});
+
 export const ProblemAttemptSchema = z.object({
   id: z.string().min(1),
   problemId: z.string().min(1),
@@ -111,6 +117,7 @@ export const ProblemAttemptSchema = z.object({
   confidence: ConfidenceRatingSchema,
   weaknessTagIds: z.array(z.string()),
   shortNote: z.string(),
+  referenceLinks: z.array(ReferenceLinkSchema).optional(),
   isRevisionAttempt: z.boolean(),
   revealedPreviousSolution: z.boolean(),
   initialThoughtProcess: z.string().optional(),

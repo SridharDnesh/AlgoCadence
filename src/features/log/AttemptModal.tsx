@@ -1,16 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
+  BookOpen,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Code2,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
   History,
+  Link2,
+  PlayCircle,
+  Plus,
   Sparkles,
   X,
   Zap,
 } from 'lucide-react';
+import { CodeEditor } from '@/components/code/CodeEditor';
 import {
   DifficultyBadge,
   LearningStatusBadge,
@@ -24,6 +34,11 @@ import { getTodayLocalDate } from '@/domain/dates';
 import { computeNextRevision } from '@/domain/srs';
 import { computeAttemptXp } from '@/domain/xp';
 import type { QuickLogInput } from '@/hooks/useAppState';
+import {
+  buildReferenceLink,
+  detectReferenceKind,
+  formatReferenceLabel,
+} from '@/lib/referenceLinks';
 import { cn } from '@/lib/utils';
 import {
   CONFIDENCE_DESCRIPTIONS,
@@ -32,6 +47,8 @@ import {
   type ConfidenceRating,
   type ProblemAttempt,
   type ProblemProgressSummary,
+  type ReferenceLink,
+  type ThemeMode,
 } from '@/types/domain';
 
 interface AttemptModalProps {
@@ -40,6 +57,7 @@ interface AttemptModalProps {
   summary: ProblemProgressSummary | null;
   pastAttempts: ProblemAttempt[];
   revisionIntervals: number[];
+  theme?: ThemeMode;
   isRevisionMode?: boolean;
   onSubmit: (
     input: QuickLogInput,
@@ -69,6 +87,7 @@ export function AttemptModal({
   summary,
   pastAttempts,
   revisionIntervals,
+  theme = 'dark',
   isRevisionMode = false,
   onSubmit,
 }: AttemptModalProps) {
@@ -79,6 +98,13 @@ export function AttemptModal({
   const [confidence, setConfidence] = useState<ConfidenceRating>(4);
   const [timeSpentMinutes, setTimeSpentMinutes] = useState<number>(20);
   const [shortNote, setShortNote] = useState('');
+  const [referenceLinks, setReferenceLinks] = useState<ReferenceLink[]>([]);
+  const [refUrlInput, setRefUrlInput] = useState('');
+  const [refLabelInput, setRefLabelInput] = useState('');
+  const [refError, setRefError] = useState<string | null>(null);
+  const [solutionCode, setSolutionCode] = useState('');
+  const [showCodeEditor, setShowCodeEditor] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [revealedPrevious, setRevealedPrevious] = useState(!isRevisionMode);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +117,13 @@ export function AttemptModal({
       setConfidence(4);
       setTimeSpentMinutes(20);
       setShortNote('');
+      setReferenceLinks([]);
+      setRefUrlInput('');
+      setRefLabelInput('');
+      setRefError(null);
+      setSolutionCode('');
+      setShowCodeEditor(false);
+      setCopiedId(null);
       setRevealedPrevious(!isRevisionMode);
       setError(null);
     }
@@ -101,6 +134,10 @@ export function AttemptModal({
     [pastAttempts],
   );
   const latestPast = orderedPast[0] ?? null;
+  const latestPastWithCode = useMemo(
+    () => orderedPast.find((a) => Boolean(a.solutionCode?.trim())) ?? null,
+    [orderedPast],
+  );
   const today = getTodayLocalDate();
 
   const xpEarned = useMemo(
@@ -142,10 +179,51 @@ export function AttemptModal({
     }
   };
 
+  const handleCopyCode = async (id: string, code: string) => {
+    await navigator.clipboard.writeText(code);
+    setCopiedId(id);
+    window.setTimeout(() => {
+      setCopiedId((prev) => (prev === id ? null : prev));
+    }, 1800);
+  };
+
+  const handleAddReferenceLink = () => {
+    setRefError(null);
+    if (!refUrlInput.trim()) return;
+    const built = buildReferenceLink(refUrlInput, refLabelInput);
+    if (!built) {
+      setRefError('Enter a valid YouTube or blog URL (e.g. https://youtube.com/...).');
+      return;
+    }
+    setReferenceLinks((prev) =>
+      prev.some((item) => item.url === built.url) ? prev : [...prev, built],
+    );
+    setRefUrlInput('');
+    setRefLabelInput('');
+  };
+
+  const handleRemoveReferenceLink = (url: string) => {
+    setReferenceLinks((prev) => prev.filter((item) => item.url !== url));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setError(null);
+    setRefError(null);
+
+    let finalReferences = referenceLinks;
+    if (refUrlInput.trim()) {
+      const pending = buildReferenceLink(refUrlInput, refLabelInput);
+      if (!pending) {
+        setRefError('Enter a valid YouTube or blog URL, or clear the input field.');
+        return;
+      }
+      if (!finalReferences.some((item) => item.url === pending.url)) {
+        finalReferences = [...finalReferences, pending];
+      }
+    }
+
+    setSaving(true);
     try {
       await onSubmit(
         {
@@ -155,6 +233,9 @@ export function AttemptModal({
           assistanceLevel,
           confidence,
           shortNote,
+          referenceLinks: finalReferences.length > 0 ? finalReferences : undefined,
+          solutionCode: solutionCode.trim() ? solutionCode : undefined,
+          language: 'javascript',
           isRevisionAttempt: isRevisionMode || pastAttempts.length > 0,
           revealedPreviousSolution: isRevisionMode && revealedPrevious,
         },
@@ -247,34 +328,76 @@ export function AttemptModal({
               className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6"
             >
               {/* Active Recall Box during Revision */}
-              {isRevisionMode && latestPast?.shortNote && (
-                <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-xs">
-                  {!revealedPrevious ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-muted-foreground">
-                        <EyeOff className="h-4 w-4 text-amber-500" />
-                        Previous takeaway note hidden to test active recall.
-                      </span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={handleReveal}
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        Reveal Note
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <p className="font-medium text-amber-500">
-                        Previous Note ({latestPast.localDate}):
-                      </p>
-                      <p className="text-sm text-foreground">{latestPast.shortNote}</p>
-                    </div>
-                  )}
-                </div>
-              )}
+              {isRevisionMode &&
+                latestPast &&
+                (latestPast.shortNote ||
+                  latestPast.solutionCode ||
+                  (latestPast.referenceLinks?.length ?? 0) > 0) && (
+                  <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-xs">
+                    {!revealedPrevious ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-muted-foreground">
+                          <EyeOff className="h-4 w-4 text-amber-500" />
+                          Previous note, hint links, and code hidden for active recall.
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={handleReveal}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Reveal Solution & Hints
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="font-medium text-amber-500">
+                          Previous Attempt ({latestPast.localDate}):
+                        </p>
+                        {latestPast.shortNote && (
+                          <p className="text-sm text-foreground">{latestPast.shortNote}</p>
+                        )}
+                        {latestPast.referenceLinks && latestPast.referenceLinks.length > 0 && (
+                          <ReferenceLinkList links={latestPast.referenceLinks} />
+                        )}
+                        {latestPast.solutionCode && (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono text-[11px] text-muted-foreground">
+                                Saved JavaScript Solution
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs"
+                                onClick={() =>
+                                  void handleCopyCode('recall-prev', latestPast.solutionCode!)
+                                }
+                              >
+                                {copiedId === 'recall-prev' ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Copy
+                                  </>
+                                )}
+                              </Button>
+                            </div>
+                            <pre className="max-h-48 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-xs text-foreground">
+                              <code>{latestPast.solutionCode}</code>
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
               {/* 1. Outcome */}
               <div className="space-y-2">
@@ -405,10 +528,80 @@ export function AttemptModal({
                 </div>
               </div>
 
-              {/* 5. Takeaway Note */}
+              {/* 5. Hint / Study References (YouTube or Blog) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Link2 className="h-3.5 w-3.5" />
+                    5. Hint / Learning References (Optional)
+                  </label>
+                  {referenceLinks.length > 0 && (
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {referenceLinks.length} saved
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Attach a YouTube video or blog post where you got a hint or learned the approach.
+                </p>
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    type="url"
+                    value={refUrlInput}
+                    onChange={(e) => {
+                      setRefUrlInput(e.target.value);
+                      if (refError) setRefError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddReferenceLink();
+                      }
+                    }}
+                    placeholder="https://youtube.com/... or blog article URL"
+                    className="flex-1 text-xs"
+                    aria-label="Reference URL"
+                  />
+                  <Input
+                    value={refLabelInput}
+                    onChange={(e) => setRefLabelInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddReferenceLink();
+                      }
+                    }}
+                    placeholder="Label (e.g. NeetCode video)"
+                    className="sm:w-44 text-xs"
+                    aria-label="Reference label"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleAddReferenceLink}
+                    disabled={!refUrlInput.trim()}
+                    className="shrink-0"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add
+                  </Button>
+                </div>
+
+                {refError && <p className="text-xs font-medium text-rose-500">{refError}</p>}
+
+                {referenceLinks.length > 0 && (
+                  <ReferenceLinkList
+                    links={referenceLinks}
+                    onRemove={handleRemoveReferenceLink}
+                  />
+                )}
+              </div>
+
+              {/* 6. Takeaway Note */}
               <div className="space-y-2">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  5. Key Takeaway / Mistake (Optional)
+                  6. Key Takeaway / Mistake (Optional)
                 </label>
                 <Textarea
                   rows={3}
@@ -416,6 +609,120 @@ export function AttemptModal({
                   onChange={(e) => setShortNote(e.target.value)}
                   placeholder="Pattern recognized, edge case missed, or invariant to recall next time..."
                 />
+              </div>
+
+              {/* 7. Solution Code (Monaco Editor) */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Code2 className="h-3.5 w-3.5" />
+                    7. Solution Code — JavaScript (Optional)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {latestPastWithCode &&
+                      (!isRevisionMode || revealedPrevious) &&
+                      !solutionCode.trim() && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => {
+                            setSolutionCode(latestPastWithCode.solutionCode ?? '');
+                            setShowCodeEditor(true);
+                          }}
+                        >
+                          Load Previous Code
+                        </Button>
+                      )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() => setShowCodeEditor((prev) => !prev)}
+                    >
+                      {showCodeEditor ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          Hide Editor
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" />
+                          {solutionCode.trim() ? 'Edit Code' : 'Open Code Editor'}
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {!showCodeEditor && solutionCode.trim() && (
+                  <div className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                    <span className="font-mono">
+                      {solutionCode.split('\n').length} line
+                      {solutionCode.split('\n').length === 1 ? '' : 's'} of JavaScript attached
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowCodeEditor(true)}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Expand editor
+                    </button>
+                  </div>
+                )}
+
+                {showCodeEditor && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="font-mono text-[11px]">
+                        JavaScript • Monaco Editor
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {solutionCode.trim() && (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-[11px]"
+                              onClick={() => void handleCopyCode('draft-code', solutionCode)}
+                            >
+                              {copiedId === 'draft-code' ? (
+                                <>
+                                  <Check className="h-3 w-3 text-emerald-500" />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" />
+                                  Copy
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-[11px] text-muted-foreground hover:text-rose-500"
+                              onClick={() => setSolutionCode('')}
+                            >
+                              Clear
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <CodeEditor
+                      value={solutionCode}
+                      onChange={setSolutionCode}
+                      language="javascript"
+                      theme={theme}
+                      height="240px"
+                    />
+                  </div>
+                )}
               </div>
 
               {error && <p className="text-xs font-medium text-rose-500">{error}</p>}
@@ -469,6 +776,56 @@ export function AttemptModal({
                     </div>
                     {a.shortNote && (
                       <p className="text-sm text-foreground">{a.shortNote}</p>
+                    )}
+                    {a.referenceLinks && a.referenceLinks.length > 0 && (
+                      <ReferenceLinkList links={a.referenceLinks} />
+                    )}
+                    {a.solutionCode && (
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                            <Code2 className="h-3 w-3" />
+                            {a.language ?? 'javascript'} • {a.solutionCode.split('\n').length} lines
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-xs"
+                              onClick={() => void handleCopyCode(a.id, a.solutionCode!)}
+                            >
+                              {copiedId === a.id ? (
+                                <>
+                                  <Check className="h-3 w-3 text-emerald-500" />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" />
+                                  Copy
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs"
+                              onClick={() => {
+                                setSolutionCode(a.solutionCode ?? '');
+                                setShowCodeEditor(true);
+                                setActiveTab('log');
+                              }}
+                            >
+                              Reuse in New Attempt
+                            </Button>
+                          </div>
+                        </div>
+                        <pre className="max-h-56 overflow-auto rounded-md border border-border bg-card p-3 font-mono text-xs text-foreground">
+                          <code>{a.solutionCode}</code>
+                        </pre>
+                      </div>
                     )}
                   </div>
                 ))
@@ -526,5 +883,58 @@ export function AttemptModal({
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+interface ReferenceLinkListProps {
+  links: ReferenceLink[];
+  onRemove?: (url: string) => void;
+}
+
+function ReferenceLinkList({ links, onRemove }: ReferenceLinkListProps) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {links.map((link) => {
+        const kind = link.kind ?? detectReferenceKind(link.url);
+        const isYouTube = kind === 'youtube';
+        return (
+          <div
+            key={link.url}
+            className={cn(
+              'inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors',
+              isYouTube
+                ? 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+                : 'border-sky-500/30 bg-sky-500/10 text-sky-400',
+            )}
+          >
+            {isYouTube ? (
+              <PlayCircle className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <a
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={link.url}
+              className="inline-flex max-w-[220px] items-center gap-1 truncate font-medium hover:underline sm:max-w-[300px]"
+            >
+              <span className="truncate">{formatReferenceLabel(link)}</span>
+              <ExternalLink className="h-3 w-3 shrink-0 opacity-75" />
+            </a>
+            {onRemove && (
+              <button
+                type="button"
+                onClick={() => onRemove(link.url)}
+                aria-label={`Remove ${formatReferenceLabel(link)}`}
+                className="ml-0.5 rounded p-0.5 opacity-75 transition-opacity hover:bg-black/15 hover:opacity-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }

@@ -9,6 +9,8 @@ import type {
   AttemptOutcome,
   ConfidenceRating,
   ProblemAttempt,
+  ProgrammingLanguage,
+  ReferenceLink,
   RevisionSchedule,
 } from '@/types/domain';
 
@@ -61,6 +63,9 @@ interface DbAttemptRow {
   assistance_level: AssistanceLevel;
   confidence: ConfidenceRating;
   short_note: string;
+  solution_code: string | null;
+  language: ProgrammingLanguage | null;
+  reference_links: ReferenceLink[] | null;
   is_revision_attempt: boolean;
   revealed_previous_solution: boolean;
 }
@@ -108,6 +113,12 @@ function mapAttempt(row: DbAttemptRow): ProblemAttempt {
     confidence: row.confidence,
     weaknessTagIds: [],
     shortNote: row.short_note ?? '',
+    referenceLinks:
+      Array.isArray(row.reference_links) && row.reference_links.length > 0
+        ? row.reference_links
+        : undefined,
+    solutionCode: row.solution_code ?? undefined,
+    language: row.language ?? 'javascript',
     isRevisionAttempt: row.is_revision_attempt,
     revealedPreviousSolution: row.revealed_previous_solution,
   };
@@ -254,6 +265,9 @@ export async function recordCloudAttempt(params: {
   assistanceLevel: AssistanceLevel;
   confidence: ConfidenceRating;
   shortNote: string;
+  referenceLinks?: ReferenceLink[];
+  solutionCode?: string;
+  language?: ProgrammingLanguage;
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
   currentSchedule: RevisionSchedule | null;
@@ -297,6 +311,9 @@ export async function recordCloudAttempt(params: {
       assistance_level: params.assistanceLevel,
       confidence: params.confidence,
       short_note: params.shortNote.trim(),
+      solution_code: params.solutionCode?.trim() ? params.solutionCode : null,
+      language: params.language ?? 'javascript',
+      reference_links: params.referenceLinks ?? [],
       is_revision_attempt: params.isRevisionAttempt,
       revealed_previous_solution: params.revealedPreviousSolution,
     })
