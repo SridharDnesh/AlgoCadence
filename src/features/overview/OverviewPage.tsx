@@ -135,18 +135,22 @@ export function OverviewPage({
       ? weeklyTrends[hoveredWeekIdx] ?? null
       : weeklyTrends[weeklyTrends.length - 1] ?? null;
 
+  const remainingDailyGoal = Math.max(0, dailyGoal - todaySolvedDistinct);
+  const dailyGoalReached = todaySolvedDistinct >= dailyGoal;
+
   const recommendedNew = useMemo(() => {
+    if (remainingDailyGoal <= 0) return [];
     const unstarted: Array<{ summary: ProblemProgressSummary; categoryName: string }> = [];
     for (const unit of units) {
       for (const node of unit.nodes) {
         if (node.summary.status === 'Not Started') {
           unstarted.push({ summary: node.summary, categoryName: unit.name });
-          if (unstarted.length >= dailyGoal) return unstarted;
+          if (unstarted.length >= remainingDailyGoal) return unstarted;
         }
       }
     }
     return unstarted;
-  }, [units, dailyGoal]);
+  }, [units, remainingDailyGoal]);
 
   return (
     <div className="space-y-6">
@@ -163,45 +167,72 @@ export function OverviewPage({
           </p>
         </div>
 
-        {continueTarget && (
-          <div className="animate-scale-pop flex flex-wrap items-center gap-2.5 rounded-lg border border-primary/35 bg-primary/5 px-4 py-2.5 shadow-sm transition-colors hover:border-primary/50">
-            <div className="mr-2">
-              <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-primary">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-                </span>
-                Up Next • {continueTarget.label}
-              </p>
-              <p className="text-sm font-semibold text-foreground">
-                {continueTarget.summary.problem.title}
-              </p>
+        {dailyGoalReached &&
+        overdueRevisions.length === 0 &&
+        dueTodayRevisions.length === 0 ? (
+          <div className="animate-scale-pop flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 shadow-sm">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-500">
+                  Daily Goal Complete
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {todaySolvedDistinct}/{dailyGoal} solved today • Zero reviews due
+                </p>
+              </div>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className="transition-transform active:scale-95"
-              asChild
-            >
-              <a
-                href={continueTarget.summary.problem.leetcodeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+            {continueTarget && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onStartAttempt(continueTarget.summary, false)}
               >
-                LeetCode <ExternalLink className="h-3 w-3" />
-              </a>
-            </Button>
-            <Button
-              size="sm"
-              className="transition-transform active:scale-95"
-              onClick={() =>
-                onStartAttempt(continueTarget.summary, continueTarget.isRevision)
-              }
-            >
-              <Play className="h-3.5 w-3.5" />
-              {continueTarget.isRevision ? 'Start Review' : 'Log Attempt'}
-            </Button>
+                Bonus: {continueTarget.summary.problem.title}
+              </Button>
+            )}
           </div>
+        ) : (
+          continueTarget && (
+            <div className="animate-scale-pop flex flex-wrap items-center gap-2.5 rounded-lg border border-primary/35 bg-primary/5 px-4 py-2.5 shadow-sm transition-colors hover:border-primary/50">
+              <div className="mr-2">
+                <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-primary">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                  </span>
+                  Up Next • {continueTarget.label}
+                </p>
+                <p className="text-sm font-semibold text-foreground">
+                  {continueTarget.summary.problem.title}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="transition-transform active:scale-95"
+                asChild
+              >
+                <a
+                  href={continueTarget.summary.problem.leetcodeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  LeetCode <ExternalLink className="h-3 w-3" />
+                </a>
+              </Button>
+              <Button
+                size="sm"
+                className="transition-transform active:scale-95"
+                onClick={() =>
+                  onStartAttempt(continueTarget.summary, continueTarget.isRevision)
+                }
+              >
+                <Play className="h-3.5 w-3.5" />
+                {continueTarget.isRevision ? 'Start Review' : 'Log Attempt'}
+              </Button>
+            </div>
+          )
         )}
       </div>
 
@@ -306,8 +337,16 @@ export function OverviewPage({
             recommendedNew.length === 0 ? (
               <EmptyState
                 icon={<Trophy className="h-5 w-5 text-emerald-500" />}
-                title="All caught up for today"
-                description="No reviews due and you've reached the end of the current roadmap."
+                title={
+                  dailyGoalReached
+                    ? `Done for today! (${todaySolvedDistinct}/${dailyGoal} solved)`
+                    : 'All caught up for today'
+                }
+                description={
+                  dailyGoalReached
+                    ? 'You hit your daily solve goal and have no recall reviews due today. Great consistency — rest up or solve a bonus problem from the roadmap.'
+                    : "No reviews due and you've reached the end of the current roadmap."
+                }
                 action={
                   <Button
                     size="sm"
