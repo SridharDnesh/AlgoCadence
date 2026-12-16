@@ -12,6 +12,7 @@ import {
   markVersionSeen,
 } from '@/data/changelog';
 import { AccountPage } from '@/features/account/AccountPage';
+import { ActivityPage } from '@/features/activity/ActivityPage';
 import { FriendsPage } from '@/features/friends/FriendsPage';
 import { AttemptModal } from '@/features/log/AttemptModal';
 import { OverviewPage } from '@/features/overview/OverviewPage';
@@ -155,6 +156,8 @@ function AlgoCadenceApp() {
         <OverviewPage
           units={state.units}
           allSummaries={state.allSummaries}
+          attempts={state.activeAttempts}
+          today={state.today}
           overdueRevisions={state.overdueRevisions}
           dueTodayRevisions={state.dueTodayRevisions}
           continueTarget={state.continueTarget}
@@ -186,6 +189,18 @@ function AlgoCadenceApp() {
           today={state.today}
           onStartRevision={(s) => openAttemptModal(s, true)}
           onReschedule={state.rescheduleRevision}
+        />
+      )}
+
+      {section === 'activity' && (
+        <ActivityPage
+          attempts={state.activeAttempts}
+          units={state.units}
+          summaryBySlug={state.summaryBySlug}
+          streaks={state.streaks}
+          today={state.today}
+          onOpenProblem={openAttemptModal}
+          onNavigate={setSection}
         />
       )}
 

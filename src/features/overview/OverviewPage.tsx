@@ -1,18 +1,22 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   CalendarClock,
   CheckCircle2,
+  Clock,
   ExternalLink,
   Flame,
   Play,
   Sparkles,
   Target,
+  TrendingUp,
   Trophy,
   Zap,
 } from 'lucide-react';
 import type { NavSection } from '@/components/layout/SidebarShell';
+import { ContributionHeatmap } from '@/components/shared/ContributionHeatmap';
 import {
   DifficultyBadge,
   LearningStatusBadge,
@@ -29,13 +33,22 @@ import {
 } from '@/components/ui/card';
 import { Progress } from '@/components/ui/controls';
 import { EmptyState } from '@/components/ui/feedback';
+import { formatDuration } from '@/domain/dates';
+import { computeOverviewAnalytics } from '@/domain/overviewAnalytics';
+import { buildWeeklyTrends } from '@/domain/streaks';
 import type { LearningUnit } from '@/hooks/useAppState';
 import { cn } from '@/lib/utils';
-import type { Difficulty, ProblemProgressSummary } from '@/types/domain';
+import type {
+  Difficulty,
+  ProblemAttempt,
+  ProblemProgressSummary,
+} from '@/types/domain';
 
 interface OverviewPageProps {
   units: LearningUnit[];
   allSummaries: ProblemProgressSummary[];
+  attempts: ProblemAttempt[];
+  today: string;
   overdueRevisions: ProblemProgressSummary[];
   dueTodayRevisions: ProblemProgressSummary[];
   continueTarget: {
@@ -57,6 +70,8 @@ interface OverviewPageProps {
 export function OverviewPage({
   units,
   allSummaries,
+  attempts,
+  today,
   overdueRevisions,
   dueTodayRevisions,
   continueTarget,
@@ -70,6 +85,8 @@ export function OverviewPage({
   onStartAttempt,
   onNavigate,
 }: OverviewPageProps) {
+  const [hoveredWeekIdx, setHoveredWeekIdx] = useState<number | null>(null);
+
   const stats = useMemo(() => {
     const total = allSummaries.length;
     const independent = allSummaries.filter(
@@ -87,6 +104,36 @@ export function OverviewPage({
       completionPct,
     };
   }, [allSummaries, totalSolved]);
+
+  const analytics = useMemo(
+    () =>
+      computeOverviewAnalytics({
+        units,
+        allSummaries,
+        attempts,
+      }),
+    [units, allSummaries, attempts],
+  );
+
+  const weeklyTrends = useMemo(
+    () => buildWeeklyTrends(attempts, today, 8),
+    [attempts, today],
+  );
+
+  const maxWeeklyAttempts = useMemo(
+    () => Math.max(1, ...weeklyTrends.map((w) => w.attempts)),
+    [weeklyTrends],
+  );
+
+  const weeklyWindowMinutes = useMemo(
+    () => weeklyTrends.reduce((sum, w) => sum + w.minutes, 0),
+    [weeklyTrends],
+  );
+
+  const activeWeekPoint =
+    hoveredWeekIdx !== null
+      ? weeklyTrends[hoveredWeekIdx] ?? null
+      : weeklyTrends[weeklyTrends.length - 1] ?? null;
 
   const recommendedNew = useMemo(() => {
     const unstarted: Array<{ summary: ProblemProgressSummary; categoryName: string }> = [];
@@ -350,6 +397,288 @@ export function OverviewPage({
                 </div>
               );
             })}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* GitHub-style Streak & Consistency Heatmap */}
+      <ContributionHeatmap
+        attempts={attempts}
+        today={today}
+        streaks={streaks}
+        weeksCount={24}
+        headerAction={
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onNavigate('activity')}
+          >
+            Solve Timeline <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        }
+      />
+
+      {/* Weekly Trends + Solving & Topic Analytics */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-primary" />
+                8-Week Practice Trend
+              </CardTitle>
+              <CardDescription className="mt-1">
+                Weekly independent vs assisted solves ({formatDuration(weeklyWindowMinutes)} in last 8w)
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {attempts.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                Log attempts to see your weekly solve consistency and confidence trend.
+              </div>
+            ) : (
+              <>
+                <div className="grid h-36 grid-cols-8 items-end gap-2 pt-2">
+                  {weeklyTrends.map((week, idx) => {
+                    const otherAttempts = Math.max(
+                      0,
+                      week.attempts - week.independentSolves - week.assistedSolves,
+                    );
+                    const totalH = Math.max(
+                      week.attempts > 0 ? 10 : 4,
+                      Math.round((week.attempts / maxWeeklyAttempts) * 100),
+                    );
+                    const indepPct =
+                      week.attempts > 0
+                        ? (week.independentSolves / week.attempts) * 100
+                        : 0;
+                    const assistedPct =
+                      week.attempts > 0
+                        ? (week.assistedSolves / week.attempts) * 100
+                        : 0;
+                    const otherPct =
+                      week.attempts > 0 ? (otherAttempts / week.attempts) * 100 : 0;
+
+                    return (
+                      <button
+                        key={week.weekStart}
+                        type="button"
+                        onMouseEnter={() => setHoveredWeekIdx(idx)}
+                        onMouseLeave={() => setHoveredWeekIdx(null)}
+                        onFocus={() => setHoveredWeekIdx(idx)}
+                        onBlur={() => setHoveredWeekIdx(null)}
+                        className="group flex h-full flex-col items-center justify-end gap-1.5 focus-visible:outline-none"
+                        title={`Week of ${week.weekLabel}: ${week.attempts} attempts (${week.independentSolves} solo, ${week.assistedSolves} assisted, ${week.minutes}m)`}
+                      >
+                        <div className="flex w-full flex-1 items-end justify-center">
+                          <div
+                            style={{ height: `${totalH}%` }}
+                            className={cn(
+                              'flex w-full max-w-[26px] flex-col-reverse overflow-hidden rounded-t-sm border transition-all duration-300',
+                              week.attempts === 0
+                                ? 'border-border/50 bg-muted/40'
+                                : 'border-border/60 group-hover:brightness-110',
+                              hoveredWeekIdx === idx && 'ring-1 ring-primary',
+                            )}
+                          >
+                            {week.attempts > 0 && (
+                              <>
+                                <div
+                                  style={{ height: `${indepPct}%` }}
+                                  className="w-full bg-emerald-500"
+                                />
+                                <div
+                                  style={{ height: `${assistedPct}%` }}
+                                  className="w-full bg-amber-500"
+                                />
+                                <div
+                                  style={{ height: `${otherPct}%` }}
+                                  className="w-full bg-zinc-500/60"
+                                />
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {week.weekLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
+                  {activeWeekPoint && (
+                    <span>
+                      <strong className="font-mono text-foreground">
+                        Week {activeWeekPoint.weekLabel}
+                      </strong>
+                      {': '}
+                      {activeWeekPoint.independentSolves} solo •{' '}
+                      {activeWeekPoint.assistedSolves} assisted •{' '}
+                      {formatDuration(activeWeekPoint.minutes)}
+                      {activeWeekPoint.avgConfidence !== null
+                        ? ` • C${activeWeekPoint.avgConfidence}/5`
+                        : ''}
+                    </span>
+                  )}
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-sm bg-emerald-500" /> Solo
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-sm bg-amber-500" /> Assisted
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-sm bg-zinc-500/60" /> Retry
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-emerald-500" />
+              Performance Insights
+            </CardTitle>
+            <CardDescription>
+              Real metrics computed from your attempt history
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-lg border border-border bg-background/60 p-3">
+                <p className="text-[11px] text-muted-foreground">Solo Rate</p>
+                <p className="mt-1 font-mono text-lg font-semibold text-emerald-500">
+                  {analytics.independentSolveRate !== null
+                    ? `${analytics.independentSolveRate}%`
+                    : '—'}
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  {analytics.totalAttempts} attempts
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-background/60 p-3">
+                <p className="text-[11px] text-muted-foreground">Avg Confidence</p>
+                <p className="mt-1 font-mono text-lg font-semibold text-sky-500">
+                  {analytics.avgConfidence !== null ? `${analytics.avgConfidence}/5` : '—'}
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  {analytics.activeDaysCount} active day
+                  {analytics.activeDaysCount === 1 ? '' : 's'}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-background/60 p-3">
+                <p className="text-[11px] text-muted-foreground">Focus Time</p>
+                <p className="mt-1 font-mono text-lg font-semibold">
+                  {formatDuration(analytics.totalMinutes)}
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  {analytics.avgMinutesPerAttempt !== null
+                    ? `~${analytics.avgMinutesPerAttempt}m / log`
+                    : 'No logs yet'}
+                </p>
+              </div>
+            </div>
+
+            {/* Avg Time by Difficulty */}
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <Clock className="h-3 w-3" />
+                Avg Time by Difficulty
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {analytics.difficultyTimes.map((dt) => (
+                  <div
+                    key={dt.difficulty}
+                    className="flex items-center justify-between rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 text-xs"
+                  >
+                    <span
+                      className={cn(
+                        'font-medium',
+                        dt.difficulty === 'Easy'
+                          ? 'text-emerald-500'
+                          : dt.difficulty === 'Medium'
+                            ? 'text-amber-500'
+                            : 'text-rose-500',
+                      )}
+                    >
+                      {dt.difficulty}
+                    </span>
+                    <span className="font-mono text-muted-foreground">
+                      {dt.avgMinutes !== null ? `${dt.avgMinutes}m` : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Sample-size aware Topic Strengths / Focus */}
+            <div className="space-y-2 border-t border-border/60 pt-3">
+              {analytics.classifiedTopicCount === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Log at least 3 attempts across 2 problems in any topic to surface
+                  strongest and weakest pattern insights.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-500">
+                      Strongest Topics
+                    </p>
+                    {analytics.strongestTopics.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        Keep building solo solves (65%+).
+                      </p>
+                    ) : (
+                      analytics.strongestTopics.map((t) => (
+                        <div
+                          key={t.id}
+                          className="flex items-center justify-between rounded border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="truncate font-medium text-foreground">
+                            {t.name}
+                          </span>
+                          <span className="ml-2 shrink-0 font-mono text-emerald-500">
+                            {t.independentSolveRate}% solo
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-500">
+                      Needs Practice
+                    </p>
+                    {analytics.focusTopics.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        No weak topics flagged yet.
+                      </p>
+                    ) : (
+                      analytics.focusTopics.map((t) => (
+                        <div
+                          key={t.id}
+                          className="flex items-center justify-between rounded border border-amber-500/20 bg-amber-500/5 px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="truncate font-medium text-foreground">
+                            {t.name}
+                          </span>
+                          <span className="ml-2 shrink-0 font-mono text-amber-500">
+                            C{t.avgConfidence.toFixed(1)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>

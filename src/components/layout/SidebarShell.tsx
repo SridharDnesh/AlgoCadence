@@ -4,6 +4,7 @@ import {
   Cloud,
   CloudOff,
   Flame,
+  History,
   LayoutDashboard,
   Map as MapIcon,
   Moon,
@@ -22,7 +23,13 @@ import { APP_VERSION } from '@/data/changelog';
 import { cn } from '@/lib/utils';
 import type { ThemeMode } from '@/types/domain';
 
-export type NavSection = 'overview' | 'roadmap' | 'review' | 'friends' | 'account';
+export type NavSection =
+  | 'overview'
+  | 'roadmap'
+  | 'review'
+  | 'activity'
+  | 'friends'
+  | 'account';
 
 interface SidebarShellProps {
   activeSection: NavSection;
@@ -71,6 +78,7 @@ export function SidebarShell({
       badge: dueCount > 0 ? dueCount : undefined,
       badgeTone: overdueCount > 0 ? 'danger' : 'warning',
     },
+    { id: 'activity', label: 'Timeline', icon: History },
     { id: 'friends', label: 'Friends', icon: Trophy },
     { id: 'account', label: 'Account', icon: SettingsIcon },
   ];
@@ -336,7 +344,7 @@ export function SidebarShell({
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 backdrop-blur md:hidden"
         aria-label="Mobile navigation"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-6">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;

@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 export const CHANGELOG_STORAGE_KEY = 'algocadence-last-seen-version';
 
@@ -16,6 +16,27 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.4.0',
+    date: '2026-12-16',
+    title: 'Solve Timeline, GitHub Streak Heatmap & Overview Analytics',
+    summary:
+      'Review every problem you solved chronologically, visualize your daily coding streak GitHub-style, and inspect real practice trends on Overview.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Added a dedicated Timeline page grouping all solved and attempted problems by date with search, code/reference filters, and click-to-open drawers.',
+      },
+      {
+        type: 'added',
+        text: 'Added a GitHub-style Practice Streak & Contribution Heatmap across Overview and Timeline.',
+      },
+      {
+        type: 'added',
+        text: 'Added an 8-week Solo vs Assisted Practice chart and Performance Insights card (Solo Rate, Avg Confidence, Focus Time, Difficulty Timing, and Topic Signals) to Overview.',
+      },
+    ],
+  },
   {
     version: '1.3.0',
     date: '2026-12-16',
