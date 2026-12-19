@@ -3,7 +3,6 @@ import {
   ArrowDownUp,
   ArrowLeft,
   BookOpen,
-  Calendar,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -28,6 +27,7 @@ import {
 } from 'lucide-react';
 import { CodeEditor } from '@/components/code/CodeEditor';
 import type { NavSection } from '@/components/layout/SidebarShell';
+import { DatePickerButton } from '@/components/shared/DatePickerButton';
 import { FormattedNotes } from '@/components/shared/FormattedNotes';
 import { ReferenceLinkList } from '@/components/shared/ReferenceLinkList';
 import { RichTextNoteEditor } from '@/components/shared/RichTextNoteEditor';
@@ -637,30 +637,14 @@ export function CodebookPage({
                 />
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex items-center">
-                  <Calendar className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                  <Input
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    aria-label="Filter by submission date"
-                    className="h-9 w-40 pl-8 text-xs"
-                  />
-                </div>
-                {selectedDate && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                    onClick={() => setSelectedDate('')}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Clear Date
-                  </Button>
-                )}
-              </div>
+              <DatePickerButton
+                value={selectedDate}
+                onChange={setSelectedDate}
+                highlightedDates={
+                  new Set(visibleByHiddenState.map((item) => item.attempt.localDate))
+                }
+                placeholder="Filter date"
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
