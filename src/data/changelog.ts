@@ -25,7 +25,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     changes: [
       {
         type: 'added',
-        text: 'Added the Codebook section listing all coded submissions in solve order (#1 → #N) with search, language filters, and code inspector.',
+        text: 'Added the Codebook section (defaulting to JavaScript) with solve-order cards (#1 → #N), search, language & tag filters, and expandable code inspection.',
+      },
+      {
+        type: 'added',
+        text: 'Added VS Code-style full-screen Zen Mode for distraction-free revision with keyboard navigation, active recall veil, split/code/notes layouts, and inline note editing.',
       },
       {
         type: 'added',
