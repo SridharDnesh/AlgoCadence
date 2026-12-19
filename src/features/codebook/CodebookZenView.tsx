@@ -147,7 +147,7 @@ export function CodebookZenView({
 
   if (!entry) return null;
 
-  const { attempt, solveNumber, meta } = entry;
+  const { attempt, meta } = entry;
   const problem = meta?.summary.problem;
   const problemTitle = problem
     ? formatProblemTitle(problem.slug, problem.title)
@@ -183,18 +183,15 @@ export function CodebookZenView({
     >
       {/* Non-breaking 3-zone Zen Top Bar */}
       <header className="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-b border-border/70 bg-background/95 px-3 backdrop-blur sm:gap-4 sm:px-6">
-        {/* Zone 1: Title + Metadata */}
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-400">
-            #{solveNumber}
-          </span>
+        {/* Zone 1: Problem Title + Metadata */}
+        <div className="flex min-w-0 items-center gap-2.5">
           <h2 className="truncate text-base font-bold tracking-tight sm:text-xl">
             {problemTitle}
           </h2>
           {problem && (
             <span
               className={cn(
-                'hidden shrink-0 font-mono text-[11px] font-semibold md:inline',
+                'hidden shrink-0 font-mono text-xs font-semibold md:inline',
                 getDifficultyTextClass(problem.difficulty),
               )}
             >
@@ -222,7 +219,7 @@ export function CodebookZenView({
           )}
         </div>
 
-        {/* Zone 2: Horizontal Prev / Next Pager */}
+        {/* Zone 2: Horizontal Submission Pager (Scoped to this problem's submissions) */}
         <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-border/70 bg-muted/30 p-0.5">
           <Button
             type="button"
@@ -231,14 +228,14 @@ export function CodebookZenView({
             className="h-7 shrink-0 px-2 text-xs"
             disabled={activeIndex <= 0}
             onClick={() => onChangeIndex(activeIndex - 1)}
-            title="Previous solution (←)"
-            aria-label="Previous solution"
+            title="Previous submission for this problem (←)"
+            aria-label="Previous submission"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             <span className="hidden md:inline">Prev</span>
           </Button>
           <span className="shrink-0 px-2 font-mono text-[11px] tabular-nums text-muted-foreground">
-            {activeIndex + 1}/{entries.length}
+            Sub {activeIndex + 1}/{entries.length}
           </span>
           <Button
             type="button"
@@ -247,8 +244,8 @@ export function CodebookZenView({
             className="h-7 shrink-0 px-2 text-xs"
             disabled={activeIndex >= entries.length - 1}
             onClick={() => onChangeIndex(activeIndex + 1)}
-            title="Next solution (→)"
-            aria-label="Next solution"
+            title="Next submission for this problem (→)"
+            aria-label="Next submission"
           >
             <span className="hidden md:inline">Next</span>
             <ChevronRight className="h-3.5 w-3.5" />
