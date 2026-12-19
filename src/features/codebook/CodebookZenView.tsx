@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronLeft,
@@ -167,7 +168,7 @@ export function CodebookZenView({
     }
   };
 
-  return (
+  const zenOverlay = (
     <div
       className="fixed inset-0 z-50 flex flex-col bg-background text-foreground"
       role="dialog"
@@ -591,4 +592,7 @@ export function CodebookZenView({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return zenOverlay;
+  return createPortal(zenOverlay, document.body);
 }
