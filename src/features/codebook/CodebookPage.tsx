@@ -8,6 +8,8 @@ import {
   Copy,
   Edit3,
   ExternalLink,
+  Eye,
+  EyeOff,
   Hash,
   Maximize2,
   NotebookPen,
@@ -36,12 +38,16 @@ import {
 } from '@/lib/aiExplain';
 import { cn } from '@/lib/utils';
 import type {
-  Difficulty,
   ProblemAttempt,
   ProblemProgressSummary,
   ProgrammingLanguage,
   ThemeMode,
 } from '@/types/domain';
+import {
+  getDifficultyTextClass,
+  getLanguagePillClass,
+  getTagPillClass,
+} from './codebookTheme';
 import { CodebookZenView, type CodebookEntry } from './CodebookZenView';
 
 interface CodebookPageProps {
@@ -56,6 +62,7 @@ interface CodebookPageProps {
       customTags?: string[];
       aiSummary?: string;
       codeExplanation?: string;
+      hiddenInCodebook?: boolean;
     },
   ) => Promise<void>;
   onOpenProblem: (
@@ -64,13 +71,6 @@ interface CodebookPageProps {
     attemptId?: string,
   ) => void;
   onNavigate: (section: NavSection) => void;
-}
-
-function difficultyColor(d?: Difficulty): string {
-  if (d === 'Easy') return 'text-emerald-500';
-  if (d === 'Medium') return 'text-amber-500';
-  if (d === 'Hard') return 'text-rose-500';
-  return 'text-muted-foreground';
 }
 
 export function CodebookPage({
@@ -87,6 +87,7 @@ export function CodebookPage({
   const [selectedTag, setSelectedTag] = useState<string>('all');
   // Primary language defaults to JavaScript as requested
   const [selectedLang, setSelectedLang] = useState<ProgrammingLanguage | 'all'>('javascript');
+  const [showHidden, setShowHidden] = useState(false);
 
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [monacoIds, setMonacoIds] = useState<Record<string, boolean>>({});
@@ -153,14 +154,27 @@ export function CodebookPage({
     }));
   }, [attempts, metaByProblemId]);
 
+  const hiddenCount = useMemo(
+    () => codedEntries.filter((e) => Boolean(e.attempt.hiddenInCodebook)).length,
+    [codedEntries],
+  );
+
+  const visibleByHiddenState = useMemo(
+    () =>
+      codedEntries.filter((e) =>
+        showHidden ? Boolean(e.attempt.hiddenInCodebook) : !e.attempt.hiddenInCodebook,
+      ),
+    [codedEntries, showHidden],
+  );
+
   const langCounts = useMemo(() => {
     const counts = new Map<ProgrammingLanguage, number>();
-    for (const item of codedEntries) {
+    for (const item of visibleByHiddenState) {
       const lang = item.attempt.language ?? 'javascript';
       counts.set(lang, (counts.get(lang) ?? 0) + 1);
     }
     return counts;
-  }, [codedEntries]);
+  }, [visibleByHiddenState]);
 
   const languageTabs = useMemo(() => {
     return LANGUAGE_OPTIONS.filter(
@@ -170,7 +184,7 @@ export function CodebookPage({
 
   const allTagCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const item of codedEntries) {
+    for (const item of visibleByHiddenState) {
       if (
         selectedLang !== 'all' &&
         (item.attempt.language ?? 'javascript') !== selectedLang
@@ -182,11 +196,11 @@ export function CodebookPage({
       }
     }
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-  }, [codedEntries, selectedLang]);
+  }, [visibleByHiddenState, selectedLang]);
 
   const visibleEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const filtered = codedEntries.filter(({ attempt, meta }) => {
+    const filtered = visibleByHiddenState.filter(({ attempt, meta }) => {
       if (
         selectedLang !== 'all' &&
         (attempt.language ?? 'javascript') !== selectedLang
@@ -217,7 +231,7 @@ export function CodebookPage({
     });
 
     return sortOrder === 'latest' ? [...filtered].reverse() : filtered;
-  }, [codedEntries, selectedTag, selectedLang, search, sortOrder]);
+  }, [visibleByHiddenState, selectedTag, selectedLang, search, sortOrder]);
 
   const zenIndex = useMemo(() => {
     if (!zenAttemptId) return -1;
@@ -258,6 +272,14 @@ export function CodebookPage({
       setEditingNoteId(null);
     } finally {
       setSavingNoteId(null);
+    }
+  };
+
+  const handleToggleHidden = async (attempt: ProblemAttempt, hidden: boolean) => {
+    await onUpdateAnnotations(attempt.id, { hiddenInCodebook: hidden });
+    if (zenAttemptId === attempt.id && hidden) {
+      const remaining = visibleEntries.filter((item) => item.attempt.id !== attempt.id);
+      setZenAttemptId(remaining[0]?.attempt.id ?? null);
     }
   };
 
@@ -304,9 +326,14 @@ export function CodebookPage({
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-semibold tracking-tight">Codebook</h1>
-            <span className="rounded-full border border-border/80 bg-muted/40 px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
+            <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 font-mono text-xs font-medium text-sky-400">
               {visibleEntries.length} solution{visibleEntries.length === 1 ? '' : 's'}
             </span>
+            {showHidden && (
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-xs font-medium text-amber-400">
+                Viewing Hidden
+              </span>
+            )}
           </div>
           <p className="text-sm text-muted-foreground">
             Your coded solutions in solve order — open any card in Zen Mode for distraction-free revision.
@@ -314,6 +341,28 @@ export function CodebookPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {(hiddenCount > 0 || showHidden) && (
+            <Button
+              type="button"
+              size="sm"
+              variant={showHidden ? 'secondary' : 'ghost'}
+              className="text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setShowHidden((prev) => !prev)}
+            >
+              {showHidden ? (
+                <>
+                  <Eye className="h-3.5 w-3.5 text-sky-400" />
+                  Back to Visible ({codedEntries.length - hiddenCount})
+                </>
+              ) : (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" />
+                  Hidden ({hiddenCount})
+                </>
+              )}
+            </Button>
+          )}
+
           <Button
             type="button"
             size="sm"
@@ -334,6 +383,8 @@ export function CodebookPage({
             <Button
               type="button"
               size="sm"
+              className="border border-indigo-500/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25"
+              variant="outline"
               onClick={() => {
                 const firstId = visibleEntries[0]?.attempt.id;
                 if (firstId) setZenAttemptId(firstId);
@@ -451,10 +502,10 @@ export function CodebookPage({
                     setSelectedTag((prev) => (prev === tag ? 'all' : tag))
                   }
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-xs transition-colors',
+                    'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs transition-colors',
                     selectedTag === tag
-                      ? 'bg-primary/15 text-primary'
-                      : 'bg-muted/40 text-muted-foreground hover:text-foreground',
+                      ? getTagPillClass(tag)
+                      : 'border-border/60 bg-muted/30 text-muted-foreground hover:text-foreground',
                   )}
                 >
                   #{tag}
@@ -469,23 +520,41 @@ export function CodebookPage({
       {/* Solutions List */}
       {visibleEntries.length === 0 ? (
         <EmptyState
-          icon={<Code2 className="h-5 w-5 text-primary" />}
+          icon={<Code2 className="h-5 w-5 text-sky-400" />}
           title={
             codedEntries.length === 0
               ? 'No coded solutions saved yet'
-              : `No ${activeLangLabel} solutions match`
+              : showHidden
+                ? 'No hidden submissions'
+                : visibleByHiddenState.length === 0
+                  ? 'All submissions are hidden'
+                  : `No ${activeLangLabel} solutions match`
           }
           description={
             codedEntries.length === 0
               ? 'Write or paste code inside any Problem Workspace (or sync via the LeetCode Chrome Extension) to build your Codebook.'
-              : selectedLang !== 'all' && codedEntries.length > 0
-                ? `You have ${codedEntries.length} coded solution${codedEntries.length === 1 ? '' : 's'} in other languages.`
-                : 'Try clearing your search or tag filter.'
+              : showHidden
+                ? 'Submissions you hide in Codebook will appear here if you ever want to restore them.'
+                : visibleByHiddenState.length === 0
+                  ? `You hid ${hiddenCount} coded submission${hiddenCount === 1 ? '' : 's'} from your main Codebook.`
+                  : selectedLang !== 'all' && visibleByHiddenState.length > 0
+                    ? `You have ${visibleByHiddenState.length} coded solution${visibleByHiddenState.length === 1 ? '' : 's'} in other languages.`
+                    : 'Try clearing your search or tag filter.'
           }
           action={
             codedEntries.length === 0 ? (
               <Button size="sm" onClick={() => onNavigate('roadmap')}>
                 Browse Roadmap
+              </Button>
+            ) : showHidden || visibleByHiddenState.length === 0 ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowHidden((prev) => !prev)}
+              >
+                {showHidden
+                  ? `Back to Codebook (${codedEntries.length - hiddenCount})`
+                  : `View Hidden (${hiddenCount})`}
               </Button>
             ) : (
               <Button
@@ -497,7 +566,7 @@ export function CodebookPage({
                   setSelectedLang('all');
                 }}
               >
-                Show All Solutions ({codedEntries.length})
+                Show All Solutions ({visibleByHiddenState.length})
               </Button>
             )
           }
@@ -526,7 +595,7 @@ export function CodebookPage({
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                     <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+                        <span className="rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-400">
                           #{solveNumber}
                         </span>
 
@@ -534,7 +603,7 @@ export function CodebookPage({
                           <button
                             type="button"
                             onClick={() => setZenAttemptId(attempt.id)}
-                            className="text-left text-base font-semibold tracking-tight text-foreground transition-colors hover:text-primary"
+                            className="text-left text-base font-semibold tracking-tight text-foreground transition-colors hover:text-indigo-300"
                           >
                             {problem.title}
                           </button>
@@ -543,6 +612,15 @@ export function CodebookPage({
                             {attempt.problemId.replace(/^prob-/, '')}
                           </span>
                         )}
+
+                        <span
+                          className={cn(
+                            'rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium',
+                            getLanguagePillClass(attempt.language),
+                          )}
+                        >
+                          {langOpt.label}
+                        </span>
 
                         <Badge
                           variant={
@@ -559,12 +637,15 @@ export function CodebookPage({
 
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] text-muted-foreground">
                         {problem && (
-                          <span className={cn('font-semibold', difficultyColor(problem.difficulty))}>
+                          <span
+                            className={cn(
+                              'font-semibold',
+                              getDifficultyTextClass(problem.difficulty),
+                            )}
+                          >
                             {problem.difficulty}
                           </span>
                         )}
-                        <span>•</span>
-                        <span>{langOpt.label}</span>
                         <span>•</span>
                         <span>{codeLines.length} lines</span>
                         <span>•</span>
@@ -572,7 +653,7 @@ export function CodebookPage({
                         {meta?.categoryName && (
                           <>
                             <span>•</span>
-                            <span>{meta.categoryName}</span>
+                            <span className="text-violet-400">{meta.categoryName}</span>
                           </>
                         )}
                       </div>
@@ -583,8 +664,8 @@ export function CodebookPage({
                       <Button
                         type="button"
                         size="sm"
-                        variant="secondary"
-                        className="h-8 gap-1.5 text-xs"
+                        variant="outline"
+                        className="h-8 gap-1.5 border-indigo-500/35 bg-indigo-500/10 text-xs text-indigo-300 hover:bg-indigo-500/20"
                         onClick={() => setZenAttemptId(attempt.id)}
                       >
                         <Maximize2 className="h-3.5 w-3.5" />
@@ -605,7 +686,7 @@ export function CodebookPage({
                       >
                         {isExpanded ? (
                           <>
-                            Hide
+                            Hide Code
                             <ChevronUp className="h-3.5 w-3.5" />
                           </>
                         ) : (
@@ -613,6 +694,35 @@ export function CodebookPage({
                             Inspect
                             <ChevronDown className="h-3.5 w-3.5" />
                           </>
+                        )}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className={cn(
+                          'h-8 gap-1 px-2 text-xs',
+                          attempt.hiddenInCodebook
+                            ? 'text-amber-400 hover:text-amber-300'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                        onClick={() =>
+                          void handleToggleHidden(attempt, !attempt.hiddenInCodebook)
+                        }
+                        title={
+                          attempt.hiddenInCodebook
+                            ? 'Unhide submission in Codebook'
+                            : 'Hide submission from Codebook'
+                        }
+                      >
+                        {attempt.hiddenInCodebook ? (
+                          <>
+                            <Eye className="h-3.5 w-3.5" />
+                            Unhide
+                          </>
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5" />
                         )}
                       </Button>
 
@@ -654,7 +764,10 @@ export function CodebookPage({
                     {(attempt.customTags ?? []).map((tag) => (
                       <span
                         key={tag}
-                        className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 font-mono text-[11px] text-primary"
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[11px]',
+                          getTagPillClass(tag),
+                        )}
                       >
                         #{tag}
                         <button
@@ -783,9 +896,9 @@ export function CodebookPage({
                     {/* AI & Rich Revision Notes Column */}
                     <div className="flex flex-col gap-6 lg:col-span-6">
                       {/* AI Breakdown */}
-                      <div className="space-y-2.5">
+                      <div className="space-y-2.5 rounded-xl border border-sky-500/20 bg-sky-500/5 p-4">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+                          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-400">
                             <Sparkles className="h-3.5 w-3.5" />
                             AI Walkthrough
                           </span>
@@ -793,7 +906,7 @@ export function CodebookPage({
                             type="button"
                             size="sm"
                             variant="ghost"
-                            className="h-7 px-2 text-xs text-primary"
+                            className="h-7 px-2 text-xs text-sky-400 hover:text-sky-300"
                             disabled={isExplaining}
                             onClick={() => void handleExplainWithAi(entry)}
                           >
@@ -826,9 +939,9 @@ export function CodebookPage({
                       </div>
 
                       {/* Rich Revision Notes */}
-                      <div className="space-y-2.5 border-t border-border/60 pt-5">
+                      <div className="space-y-2.5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
                             <NotebookPen className="h-3.5 w-3.5" />
                             My Revision Notes
                           </span>
@@ -925,6 +1038,7 @@ export function CodebookPage({
           onAddTag={handleAddTag}
           onRemoveTag={handleRemoveTag}
           onSaveNote={handleSaveNotes}
+          onToggleHidden={handleToggleHidden}
           onOpenProblem={onOpenProblem}
         />
       )}

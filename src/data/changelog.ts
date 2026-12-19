@@ -37,6 +37,10 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       },
       {
         type: 'added',
+        text: 'Added Hide/Unhide controls on Codebook submissions plus color-coded language badges, tag pills, AI cards, and Revision Notes panels.',
+      },
+      {
+        type: 'added',
         text: 'Added custom self-tagging (#tags) on submissions to organize tricks, patterns, and edge cases.',
       },
       {

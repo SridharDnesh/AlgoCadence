@@ -24,13 +24,13 @@ import { FormattedNotes } from '@/components/shared/FormattedNotes';
 import { ReferenceLinkList } from '@/components/shared/ReferenceLinkList';
 import { RichTextNoteEditor } from '@/components/shared/RichTextNoteEditor';
 import { DifficultyBadge } from '@/components/shared/StatusBadges';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getLanguageOption } from '@/data/languageOptions';
 import { formatDisplayDate } from '@/domain/dates';
 import type { ProblemAttempt, ProblemProgressSummary, ThemeMode } from '@/types/domain';
 import { cn } from '@/lib/utils';
+import { getLanguagePillClass, getTagPillClass } from './codebookTheme';
 
 export interface CodebookEntry {
   attempt: ProblemAttempt;
@@ -50,6 +50,7 @@ interface CodebookZenViewProps {
   onAddTag: (attempt: ProblemAttempt, rawTag: string) => Promise<void>;
   onRemoveTag: (attempt: ProblemAttempt, tag: string) => Promise<void>;
   onSaveNote: (attemptId: string, note: string) => Promise<void>;
+  onToggleHidden: (attempt: ProblemAttempt, hidden: boolean) => Promise<void>;
   onOpenProblem: (
     summary: ProblemProgressSummary,
     isRevision: boolean,
@@ -75,6 +76,7 @@ export function CodebookZenView({
   onAddTag,
   onRemoveTag,
   onSaveNote,
+  onToggleHidden,
   onOpenProblem,
 }: CodebookZenViewProps) {
   const entry = entries[activeIndex];
@@ -162,7 +164,7 @@ export function CodebookZenView({
       {/* Minimal Zen Header */}
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background/95 px-4 backdrop-blur sm:px-8">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+          <span className="rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-400">
             #{solveNumber}
           </span>
           <h2 className="truncate text-sm font-semibold tracking-tight sm:text-base">
@@ -173,9 +175,14 @@ export function CodebookZenView({
               <DifficultyBadge difficulty={problem.difficulty} />
             </span>
           )}
-          <Badge variant="outline" className="hidden font-mono text-[11px] md:inline-flex">
+          <span
+            className={cn(
+              'hidden rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium md:inline-flex',
+              getLanguagePillClass(attempt.language),
+            )}
+          >
             {langOpt.label}
-          </Badge>
+          </span>
           {problem && (
             <a
               href={problem.leetcodeUrl}
@@ -268,6 +275,32 @@ export function CodebookZenView({
                 <EyeOff className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Recall Veil</span>
               </>
+            )}
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className={cn(
+              'h-8 px-2 text-xs',
+              attempt.hiddenInCodebook
+                ? 'text-amber-400 hover:text-amber-300'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() =>
+              void onToggleHidden(attempt, !attempt.hiddenInCodebook)
+            }
+            title={
+              attempt.hiddenInCodebook
+                ? 'Unhide submission'
+                : 'Hide submission from Codebook'
+            }
+          >
+            {attempt.hiddenInCodebook ? (
+              <Eye className="h-3.5 w-3.5" />
+            ) : (
+              <EyeOff className="h-3.5 w-3.5" />
             )}
           </Button>
 
@@ -386,7 +419,10 @@ export function CodebookZenView({
                   {(attempt.customTags ?? []).map((tag) => (
                     <span
                       key={tag}
-                      className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 font-mono text-xs text-primary"
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs',
+                        getTagPillClass(tag),
+                      )}
                     >
                       #{tag}
                       <button
@@ -430,9 +466,9 @@ export function CodebookZenView({
               </div>
 
               {/* AI Breakdown */}
-              <div className="space-y-3 border-t border-border/60 pt-5">
+              <div className="space-y-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-400">
                     <Sparkles className="h-3.5 w-3.5" />
                     AI Summary &amp; Walkthrough
                   </p>
@@ -440,7 +476,7 @@ export function CodebookZenView({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-7 px-2 text-xs text-primary"
+                    className="h-7 px-2 text-xs text-sky-400 hover:text-sky-300"
                     disabled={isExplaining}
                     onClick={() => void onExplainWithAi(entry)}
                   >
@@ -481,9 +517,9 @@ export function CodebookZenView({
               </div>
 
               {/* Rich Text Revision Notes */}
-              <div className="space-y-3 border-t border-border/60 pt-5">
+              <div className="space-y-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-400">
                     <NotebookPen className="h-3.5 w-3.5" />
                     My Revision Notes
                   </p>

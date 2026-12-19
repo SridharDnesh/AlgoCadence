@@ -442,6 +442,7 @@ export function useAppState() {
         customTags?: string[];
         aiSummary?: string;
         codeExplanation?: string;
+        hiddenInCodebook?: boolean;
       },
     ) => {
       if (user && isCloudMode) {

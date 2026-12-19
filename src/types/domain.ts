@@ -112,6 +112,7 @@ export interface ProblemAttempt {
   customTags?: string[];
   aiSummary?: string;
   codeExplanation?: string;
+  hiddenInCodebook?: boolean;
   additionalNotes?: string;
 }
 

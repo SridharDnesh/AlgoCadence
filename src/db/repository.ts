@@ -217,6 +217,7 @@ export class DsaRepository {
       customTags?: string[];
       aiSummary?: string;
       codeExplanation?: string;
+      hiddenInCodebook?: boolean;
     },
   ): Promise<void> {
     const updatePayload: Partial<ProblemAttempt> = {};
@@ -234,6 +235,9 @@ export class DsaRepository {
     }
     if (patch.codeExplanation !== undefined) {
       updatePayload.codeExplanation = patch.codeExplanation.trim() || undefined;
+    }
+    if (patch.hiddenInCodebook !== undefined) {
+      updatePayload.hiddenInCodebook = patch.hiddenInCodebook;
     }
     await this.database.problemAttempts.update(attemptId, updatePayload);
   }

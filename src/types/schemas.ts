@@ -135,6 +135,7 @@ export const ProblemAttemptSchema = z.object({
   customTags: z.array(z.string()).optional(),
   aiSummary: z.string().optional(),
   codeExplanation: z.string().optional(),
+  hiddenInCodebook: z.boolean().optional(),
   additionalNotes: z.string().optional(),
 });
 
