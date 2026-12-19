@@ -82,7 +82,7 @@ export function CodebookPage({
   onOpenProblem,
   onNavigate,
 }: CodebookPageProps) {
-  const [sortOrder, setSortOrder] = useState<'chronological' | 'latest'>('chronological');
+  const [sortOrder, setSortOrder] = useState<'chronological' | 'latest'>('latest');
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState<string>('all');
   // Primary language defaults to JavaScript as requested
