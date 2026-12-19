@@ -41,6 +41,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
 import { EmptyState } from '@/components/ui/feedback';
 import { getLanguageOption, LANGUAGE_OPTIONS } from '@/data/languageOptions';
+import { formatProblemTitle } from '@/data/leetcodeNumbers';
 import type { ManualRevisionPlan } from '@/db/repository';
 import {
   addDaysLocal,
@@ -571,8 +572,8 @@ export function ProblemWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              {summary.problem.title}
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              {formatProblemTitle(summary.problem.slug, summary.problem.title)}
             </h1>
             {summary.problem.patterns.slice(0, 3).map((pat) => (
               <Badge key={pat} variant="outline" className="text-[11px]">

@@ -19,6 +19,7 @@ import { Card } from '@/components/ui/card';
 import { Progress, Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
 import { EmptyState } from '@/components/ui/feedback';
 import { Input, SelectNative } from '@/components/ui/input';
+import { formatProblemTitle } from '@/data/leetcodeNumbers';
 import type { LearningUnit, UnitNode } from '@/hooks/useAppState';
 import type {
   Difficulty,
@@ -51,7 +52,11 @@ export function RoadmapPage({
   const matchesFilter = (node: UnitNode): boolean => {
     const q = search.trim().toLowerCase();
     if (q) {
-      const hay = `${node.summary.problem.title} ${node.categoryName} ${node.summary.problem.patterns.join(' ')}`.toLowerCase();
+      const numberedTitle = formatProblemTitle(
+        node.summary.problem.slug,
+        node.summary.problem.title,
+      );
+      const hay = `${numberedTitle} ${node.summary.problem.title} ${node.categoryName} ${node.summary.problem.patterns.join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     if (difficulty !== 'all' && node.summary.problem.difficulty !== difficulty) {
@@ -261,7 +266,7 @@ function ProblemRow({
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-foreground">
-            {summary.problem.title}
+            {formatProblemTitle(summary.problem.slug, summary.problem.title)}
           </span>
           <DifficultyBadge difficulty={summary.problem.difficulty} />
           <LearningStatusBadge status={summary.status} />

@@ -25,6 +25,7 @@ import { RichTextNoteEditor } from '@/components/shared/RichTextNoteEditor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getLanguageOption } from '@/data/languageOptions';
+import { formatProblemTitle } from '@/data/leetcodeNumbers';
 import { formatDisplayDate } from '@/domain/dates';
 import type {
   CodeChatMessage,
@@ -148,7 +149,12 @@ export function CodebookZenView({
 
   const { attempt, solveNumber, meta } = entry;
   const problem = meta?.summary.problem;
-  const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
+  const problemTitle = problem
+    ? formatProblemTitle(problem.slug, problem.title)
+    : formatProblemTitle(
+        attempt.problemId.replace(/^prob-/, ''),
+        attempt.problemId.replace(/^prob-/, ''),
+      );
   const langOpt = getLanguageOption(attempt.language);
 
   const handleCopy = async () => {
@@ -182,7 +188,7 @@ export function CodebookZenView({
           <span className="shrink-0 rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-400">
             #{solveNumber}
           </span>
-          <h2 className="truncate text-sm font-semibold tracking-tight sm:text-base">
+          <h2 className="truncate text-base font-bold tracking-tight sm:text-xl">
             {problemTitle}
           </h2>
           {problem && (

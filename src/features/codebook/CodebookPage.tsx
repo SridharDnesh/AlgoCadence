@@ -35,6 +35,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/feedback';
 import { Input } from '@/components/ui/input';
 import { getLanguageOption, LANGUAGE_OPTIONS } from '@/data/languageOptions';
+import { formatProblemTitle } from '@/data/leetcodeNumbers';
 import { formatDisplayDate } from '@/domain/dates';
 import type { LearningUnit } from '@/hooks/useAppState';
 import { checkAiExplainerStatus } from '@/lib/aiExplain';
@@ -228,7 +229,14 @@ export function CodebookPage({
       }
       if (q) {
         const displayDate = formatDisplayDate(attempt.localDate);
+        const numberedTitle = meta?.summary.problem
+          ? formatProblemTitle(
+              meta.summary.problem.slug,
+              meta.summary.problem.title,
+            )
+          : '';
         const haystack = [
+          numberedTitle,
           meta?.summary.problem.title ?? '',
           meta?.categoryName ?? '',
           attempt.localDate,
@@ -708,7 +716,12 @@ export function CodebookPage({
           {visibleEntries.map((entry) => {
             const { attempt, solveNumber, meta } = entry;
             const problem = meta?.summary.problem;
-            const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
+            const problemTitle = problem
+              ? formatProblemTitle(problem.slug, problem.title)
+              : formatProblemTitle(
+                  attempt.problemId.replace(/^prob-/, ''),
+                  attempt.problemId.replace(/^prob-/, ''),
+                );
             const langOpt = getLanguageOption(attempt.language);
             const isExpanded = Boolean(expandedIds[attempt.id]);
             const isMonaco = monacoIds[attempt.id] ?? true;
@@ -727,7 +740,7 @@ export function CodebookPage({
                         setSingleFocusId(attempt.id);
                         setViewMode('single');
                       }}
-                      className="truncate text-left text-sm font-semibold text-foreground hover:text-indigo-300"
+                      className="truncate text-left text-base font-semibold text-foreground hover:text-indigo-300"
                     >
                       {problemTitle}
                     </button>
@@ -872,7 +885,12 @@ export function CodebookPage({
           {visibleEntries.map((entry) => {
             const { attempt, solveNumber, meta } = entry;
             const problem = meta?.summary.problem;
-            const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
+            const problemTitle = problem
+              ? formatProblemTitle(problem.slug, problem.title)
+              : formatProblemTitle(
+                  attempt.problemId.replace(/^prob-/, ''),
+                  attempt.problemId.replace(/^prob-/, ''),
+                );
             const langOpt = getLanguageOption(attempt.language);
             const codeLines = (attempt.solutionCode ?? '').split('\n');
             const isExpanded = Boolean(expandedIds[attempt.id]);
@@ -898,7 +916,7 @@ export function CodebookPage({
                             setSingleFocusId(attempt.id);
                             setViewMode('single');
                           }}
-                          className="text-left text-base font-semibold tracking-tight text-foreground transition-colors hover:text-indigo-300"
+                          className="text-left text-lg font-semibold tracking-tight text-foreground transition-colors hover:text-indigo-300"
                         >
                           {problemTitle}
                         </button>
@@ -1403,7 +1421,12 @@ function SingleFocusPanel({
 }: SingleFocusPanelProps) {
   const { attempt, solveNumber, meta } = entry;
   const problem = meta?.summary.problem;
-  const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
+  const problemTitle = problem
+    ? formatProblemTitle(problem.slug, problem.title)
+    : formatProblemTitle(
+        attempt.problemId.replace(/^prob-/, ''),
+        attempt.problemId.replace(/^prob-/, ''),
+      );
   const langOpt = getLanguageOption(attempt.language);
   const isEditingNotes = editingNoteId === attempt.id;
 
@@ -1415,7 +1438,7 @@ function SingleFocusPanel({
           <span className="rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-400">
             #{solveNumber}
           </span>
-          <h2 className="text-lg font-semibold tracking-tight">{problemTitle}</h2>
+          <h2 className="text-xl font-bold tracking-tight">{problemTitle}</h2>
           {problem && (
             <span
               className={cn(
