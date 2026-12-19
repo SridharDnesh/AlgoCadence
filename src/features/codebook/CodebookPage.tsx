@@ -281,7 +281,7 @@ export function CodebookPage({
             </Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Your submitted code in solve order with Gemini 2.5 Flash explanations, self-tags, and rich revision notes.
+            Your submitted code in solve order with Gemini 3.5 Flash Lite explanations, self-tags, and rich revision notes.
           </p>
         </div>
 
@@ -310,7 +310,7 @@ export function CodebookPage({
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
             <span className="text-foreground">
-              Add your free <strong>Gemini 2.5 Flash</strong> API key in Account to enable 1-click AI code explanations and short summaries.
+              Add your free <strong>Gemini 3.5 Flash Lite</strong> API key in Account to enable 1-click AI code explanations and short summaries.
             </span>
           </div>
           <Button
@@ -527,7 +527,7 @@ export function CodebookPage({
                       ) : (
                         <>
                           <Sparkles className="h-3.5 w-3.5 text-primary" />
-                          Explain with Gemini 2.5
+                          Explain with Gemini AI
                         </>
                       )}
                     </Button>
@@ -722,7 +722,7 @@ export function CodebookPage({
                         </p>
                         {attempt.aiSummary && (
                           <span className="font-mono text-[10px] text-muted-foreground">
-                            gemini-2.5-flash
+                            gemini-3.5-flash-lite
                           </span>
                         )}
                       </div>

@@ -39,7 +39,7 @@ export async function checkAiExplainerStatus(): Promise<{
 }> {
   const hasLocalKey = Boolean(getSavedGeminiKey().trim());
   if (!SUPABASE_URL) {
-    return { serverConfigured: false, hasLocalKey, model: 'gemini-2.5-flash' };
+    return { serverConfigured: false, hasLocalKey, model: 'gemini-3.5-flash-lite' };
   }
 
   try {
@@ -49,7 +49,7 @@ export async function checkAiExplainerStatus(): Promise<{
       body: JSON.stringify({ action: 'status' }),
     });
     if (!res.ok) {
-      return { serverConfigured: false, hasLocalKey, model: 'gemini-2.5-flash' };
+      return { serverConfigured: false, hasLocalKey, model: 'gemini-3.5-flash-lite' };
     }
     const data = (await res.json()) as {
       serverConfigured?: boolean;
@@ -58,10 +58,10 @@ export async function checkAiExplainerStatus(): Promise<{
     return {
       serverConfigured: Boolean(data.serverConfigured),
       hasLocalKey,
-      model: data.model ?? 'gemini-2.5-flash',
+      model: data.model ?? 'gemini-3.5-flash-lite',
     };
   } catch {
-    return { serverConfigured: false, hasLocalKey, model: 'gemini-2.5-flash' };
+    return { serverConfigured: false, hasLocalKey, model: 'gemini-3.5-flash-lite' };
   }
 }
 
@@ -121,6 +121,6 @@ export async function generateCodeExplanation(params: {
   return {
     shortDescription: payload.shortDescription ?? '',
     explanation: payload.explanation ?? '',
-    model: payload.model ?? 'gemini-2.5-flash',
+    model: payload.model ?? 'gemini-3.5-flash-lite',
   };
 }

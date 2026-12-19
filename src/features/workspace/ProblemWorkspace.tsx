@@ -1027,13 +1027,13 @@ export function ProblemWorkspace({
                   )}
                 </div>
 
-                {/* Gemini 2.5 Flash AI Summary & Explanation */}
+                {/* Gemini 3.5 Flash Lite AI Summary & Explanation */}
                 {(aiSummary || codeExplanation || aiError) && (
                   <div className="space-y-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 text-xs font-semibold text-sky-400">
                         <Sparkles className="h-3.5 w-3.5" />
-                        Gemini 2.5 Flash Explanation
+                        Gemini AI Explanation
                       </span>
                       <button
                         type="button"
@@ -1275,7 +1275,7 @@ export function ProblemWorkspace({
                           <div className="space-y-1.5 rounded-md border border-sky-500/25 bg-sky-500/5 p-2.5">
                             <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-sky-400">
                               <Sparkles className="h-3 w-3" />
-                              Gemini 2.5 Summary
+                              Gemini AI Summary
                             </p>
                             {attempt.aiSummary && (
                               <p className="text-xs font-medium text-foreground">
@@ -1395,7 +1395,7 @@ export function ProblemWorkspace({
                     className="h-7 gap-1 border-sky-500/30 bg-sky-500/10 px-2.5 text-xs text-sky-400 hover:bg-sky-500/20"
                     disabled={aiGenerating}
                     onClick={() => void handleGenerateAiExplanation()}
-                    title="Generate short description & code breakdown with Gemini 2.5 Flash"
+                    title="Generate short description & code breakdown with Gemini 3.5 Flash Lite"
                   >
                     {aiGenerating ? (
                       <>

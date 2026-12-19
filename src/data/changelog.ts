@@ -19,9 +19,9 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     version: '1.8.0',
     date: '2026-12-19',
-    title: 'Codebook, Gemini 2.5 AI Explainer & Rich Notes',
+    title: 'Codebook, Gemini AI Explainer & Rich Notes',
     summary:
-      'Review every solution you coded in chronological order, self-tag patterns, write formatted study notes, and generate Gemini 2.5 Flash summaries & breakdowns.',
+      'Review every solution you coded in chronological order, self-tag patterns, write formatted study notes, and generate Gemini 3.5 Flash Lite summaries & breakdowns.',
     changes: [
       {
         type: 'added',
@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       },
       {
         type: 'added',
-        text: 'Added Gemini 2.5 Flash AI explanations via the explain-code Edge Function — generate short descriptions and step-by-step code breakdowns in one click.',
+        text: 'Added Gemini 3.5 Flash Lite AI explanations via the explain-code Edge Function — generate short descriptions and step-by-step code breakdowns in one click.',
       },
       {
         type: 'added',

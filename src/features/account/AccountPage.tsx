@@ -107,7 +107,7 @@ function GeminiExplainerCard({ onFlash }: { onFlash: (msg: string) => void }) {
   }>({
     serverConfigured: false,
     hasLocalKey: Boolean(getSavedGeminiKey().trim()),
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
   });
   const [keyInput, setKeyInput] = useState(() => getSavedGeminiKey());
   const [showKey, setShowKey] = useState(false);
@@ -145,7 +145,7 @@ function GeminiExplainerCard({ onFlash }: { onFlash: (msg: string) => void }) {
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-base">
               <Sparkles className="h-4 w-4 text-sky-400" />
-              Gemini 2.5 Flash AI Explainer
+              Gemini 3.5 Flash Lite AI Explainer
             </CardTitle>
             <CardDescription>
               Generates a concise 1-line summary and step-by-step code breakdown for your Codebook submissions.
@@ -217,7 +217,7 @@ function GeminiExplainerCard({ onFlash }: { onFlash: (msg: string) => void }) {
           <p className="text-[11px] text-muted-foreground">
             Model: <code className="text-foreground">{status.model}</code> • Stored only in browser{' '}
             <code className="text-foreground">localStorage</code> and sent only when you click{' '}
-            <strong className="text-foreground">Explain with Gemini 2.5</strong>. Friends signed into this app also share any server-wide{' '}
+            <strong className="text-foreground">Explain with Gemini AI</strong>. Friends signed into this app also share any server-wide{' '}
             <code className="text-foreground">GEMINI_API_KEY</code> configured in Supabase Secrets.
           </p>
         </div>

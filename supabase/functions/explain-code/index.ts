@@ -36,13 +36,14 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Invalid JSON payload" }, 400);
   }
 
+  const primaryModel = (Deno.env.get("GEMINI_MODEL") ?? "").trim() || "gemini-3.5-flash-lite";
   const serverKey = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
   const customKey = (req.headers.get("x-gemini-key") ?? "").trim();
 
   if (body.action === "status") {
     return jsonResponse({
       serverConfigured: Boolean(serverKey),
-      model: "gemini-2.5-flash",
+      model: primaryModel,
     });
   }
 
@@ -116,35 +117,57 @@ Deno.serve(async (req: Request) => {
     "```",
   ].join("\n");
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
+  const modelCandidates = Array.from(
+    new Set([primaryModel, "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"]),
+  );
 
-  const geminiRes = await fetch(geminiUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            shortDescription: { type: "STRING" },
-            explanation: { type: "STRING" },
+  let usedModel = primaryModel;
+  let geminiRes: Response | null = null;
+  let lastErrorStatus = 502;
+  let lastErrorBody = "";
+
+  for (const candidateModel of modelCandidates) {
+    usedModel = candidateModel;
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidateModel)}:generateContent?key=${encodeURIComponent(activeKey)}`;
+    const res = await fetch(geminiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              shortDescription: { type: "STRING" },
+              explanation: { type: "STRING" },
+            },
+            required: ["shortDescription", "explanation"],
           },
-          required: ["shortDescription", "explanation"],
         },
-      },
-    }),
-  });
+      }),
+    });
 
-  if (!geminiRes.ok) {
-    const errText = await geminiRes.text().catch(() => "");
+    if (res.ok) {
+      geminiRes = res;
+      break;
+    }
+
+    lastErrorStatus = res.status;
+    lastErrorBody = await res.text().catch(() => "");
+    // Retry on 404 (model unavailable for account/region); stop immediately on auth/quota errors
+    if (res.status !== 404) {
+      break;
+    }
+  }
+
+  if (!geminiRes) {
     return jsonResponse(
       {
-        error: `Gemini 2.5 Flash request failed (${geminiRes.status}). ${errText.slice(0, 180)}`,
+        error: `Gemini (${usedModel}) request failed (${lastErrorStatus}). ${lastErrorBody.slice(0, 180)}`,
       },
-      geminiRes.status === 400 || geminiRes.status === 403 ? 400 : 502,
+      lastErrorStatus === 400 || lastErrorStatus === 403 ? 400 : 502,
     );
   }
 
@@ -194,6 +217,6 @@ Deno.serve(async (req: Request) => {
   return jsonResponse({
     shortDescription,
     explanation: codeExplanation,
-    model: "gemini-2.5-flash",
+    model: usedModel,
   });
 });
