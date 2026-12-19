@@ -80,6 +80,9 @@ interface DbAttemptRow {
   solution_code: string | null;
   language: ProgrammingLanguage | null;
   reference_links: ReferenceLink[] | null;
+  custom_tags?: string[] | null;
+  ai_summary?: string | null;
+  code_explanation?: string | null;
   is_revision_attempt: boolean;
   revealed_previous_solution: boolean;
 }
@@ -135,6 +138,12 @@ function mapAttempt(row: DbAttemptRow): ProblemAttempt {
         : undefined,
     solutionCode: row.solution_code ?? undefined,
     language: row.language ?? 'javascript',
+    customTags:
+      Array.isArray(row.custom_tags) && row.custom_tags.length > 0
+        ? row.custom_tags
+        : undefined,
+    aiSummary: row.ai_summary ?? undefined,
+    codeExplanation: row.code_explanation ?? undefined,
     isRevisionAttempt: row.is_revision_attempt,
     revealedPreviousSolution: row.revealed_previous_solution,
   };
@@ -285,6 +294,9 @@ export async function recordCloudAttempt(params: {
   referenceLinks?: ReferenceLink[];
   solutionCode?: string;
   language?: ProgrammingLanguage;
+  customTags?: string[];
+  aiSummary?: string;
+  codeExplanation?: string;
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
   manualRevision?: ManualRevisionPlan;
@@ -332,6 +344,11 @@ export async function recordCloudAttempt(params: {
       solution_code: params.solutionCode?.trim() ? params.solutionCode : null,
       language: params.language ?? 'javascript',
       reference_links: params.referenceLinks ?? [],
+      custom_tags: params.customTags ?? [],
+      ai_summary: params.aiSummary?.trim() ? params.aiSummary.trim() : null,
+      code_explanation: params.codeExplanation?.trim()
+        ? params.codeExplanation.trim()
+        : null,
       is_revision_attempt: params.isRevisionAttempt,
       revealed_previous_solution: params.revealedPreviousSolution,
     })
@@ -434,6 +451,40 @@ export async function recordCloudAttempt(params: {
     .eq('id', params.userId);
 
   if (profErr) throw profErr;
+}
+
+export async function updateCloudAttemptAnnotations(
+  userId: string,
+  attemptId: string,
+  patch: {
+    shortNote?: string;
+    customTags?: string[];
+    aiSummary?: string;
+    codeExplanation?: string;
+  },
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured');
+
+  const payload: Record<string, unknown> = {};
+  if (patch.shortNote !== undefined) payload.short_note = patch.shortNote.trim();
+  if (patch.customTags !== undefined) {
+    payload.custom_tags = Array.from(
+      new Set(patch.customTags.map((t) => t.trim()).filter(Boolean)),
+    );
+  }
+  if (patch.aiSummary !== undefined) {
+    payload.ai_summary = patch.aiSummary.trim() || null;
+  }
+  if (patch.codeExplanation !== undefined) {
+    payload.code_explanation = patch.codeExplanation.trim() || null;
+  }
+
+  const { error } = await supabase
+    .from('problem_attempts')
+    .update(payload)
+    .eq('id', attemptId)
+    .eq('user_id', userId);
+  if (error) throw error;
 }
 
 export async function setCloudManualRevision(

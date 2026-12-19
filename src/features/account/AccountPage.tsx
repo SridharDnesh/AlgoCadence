@@ -5,11 +5,15 @@ import {
   CloudUpload,
   Copy,
   Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   LogIn,
   LogOut,
   Puzzle,
   RotateCcw,
+  Sparkles,
   Trash2,
   UserPlus,
 } from 'lucide-react';
@@ -34,6 +38,11 @@ import {
   type SyncTokenStatus,
 } from '@/db/cloudSync';
 import { repository } from '@/db/repository';
+import {
+  checkAiExplainerStatus,
+  getSavedGeminiKey,
+  setSavedGeminiKey,
+} from '@/lib/aiExplain';
 import { downloadTextFile } from '@/lib/download';
 import { supabase } from '@/lib/supabase';
 import type { ProgrammingLanguage, ThemeMode } from '@/types/domain';
@@ -87,6 +96,133 @@ function GoogleIcon() {
         d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
       />
     </svg>
+  );
+}
+
+function GeminiExplainerCard({ onFlash }: { onFlash: (msg: string) => void }) {
+  const [status, setStatus] = useState<{
+    serverConfigured: boolean;
+    hasLocalKey: boolean;
+    model: string;
+  }>({
+    serverConfigured: false,
+    hasLocalKey: Boolean(getSavedGeminiKey().trim()),
+    model: 'gemini-2.5-flash',
+  });
+  const [keyInput, setKeyInput] = useState(() => getSavedGeminiKey());
+  const [showKey, setShowKey] = useState(false);
+
+  useEffect(() => {
+    checkAiExplainerStatus()
+      .then((res) => setStatus(res))
+      .catch(() => {});
+  }, []);
+
+  const handleSaveKey = () => {
+    setSavedGeminiKey(keyInput);
+    const hasLocal = Boolean(keyInput.trim());
+    setStatus((prev) => ({ ...prev, hasLocalKey: hasLocal }));
+    onFlash(hasLocal ? 'Gemini API key saved locally.' : 'Cleared local Gemini API key.');
+  };
+
+  const handleClearKey = () => {
+    setKeyInput('');
+    setSavedGeminiKey('');
+    setStatus((prev) => ({ ...prev, hasLocalKey: false }));
+    onFlash('Cleared local Gemini API key.');
+  };
+
+  const activeMode = status.hasLocalKey
+    ? 'Personal Key Ready'
+    : status.serverConfigured
+      ? 'Shared Server Key Active'
+      : 'Setup Needed';
+
+  return (
+    <Card className="border-sky-500/25">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="h-4 w-4 text-sky-400" />
+              Gemini 2.5 Flash AI Explainer
+            </CardTitle>
+            <CardDescription>
+              Generates a concise 1-line summary and step-by-step code breakdown for your Codebook submissions.
+            </CardDescription>
+          </div>
+          <Badge
+            variant={
+              status.hasLocalKey || status.serverConfigured ? 'success' : 'warning'
+            }
+          >
+            {activeMode}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3 text-xs">
+        <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold uppercase tracking-wider text-muted-foreground">
+              Personal Gemini API Key (Optional BYOK)
+            </p>
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:underline"
+            >
+              Get a free Google AI Studio key
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Input
+                type={showKey ? 'text' : 'password'}
+                value={keyInput}
+                onChange={(e) => setKeyInput(e.target.value)}
+                placeholder="AIzaSy... (stored only in this browser)"
+                className="h-8 pr-8 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => setShowKey((s) => !s)}
+                aria-label={showKey ? 'Hide Gemini key' : 'Show Gemini key'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                {showKey ? (
+                  <EyeOff className="h-3.5 w-3.5" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button size="sm" className="h-8" onClick={handleSaveKey}>
+                Save Key
+              </Button>
+              {status.hasLocalKey && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 text-muted-foreground hover:text-rose-500"
+                  onClick={handleClearKey}
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Model: <code className="text-foreground">{status.model}</code> • Stored only in browser{' '}
+            <code className="text-foreground">localStorage</code> and sent only when you click{' '}
+            <strong className="text-foreground">Explain with Gemini 2.5</strong>. Friends signed into this app also share any server-wide{' '}
+            <code className="text-foreground">GEMINI_API_KEY</code> configured in Supabase Secrets.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -730,6 +866,8 @@ export function AccountPage({
           </div>
         </CardContent>
       </Card>
+
+      <GeminiExplainerCard onFlash={flash} />
 
       <ResetProgressDialog
         open={resetOpen}

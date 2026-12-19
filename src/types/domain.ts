@@ -109,6 +109,9 @@ export interface ProblemAttempt {
   patternRecognition?: string;
   solutionCode?: string;
   language?: ProgrammingLanguage;
+  customTags?: string[];
+  aiSummary?: string;
+  codeExplanation?: string;
   additionalNotes?: string;
 }
 

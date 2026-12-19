@@ -15,17 +15,21 @@ import {
   FileCode2,
   History,
   Link2,
+  Loader2,
   NotebookPen,
   Pause,
   Play,
   Plus,
   RotateCcw,
   Sparkles,
+  Tag,
+  X,
   Zap,
 } from 'lucide-react';
 import { CodeEditor } from '@/components/code/CodeEditor';
 import { FormattedNotes } from '@/components/shared/FormattedNotes';
 import { ReferenceLinkList } from '@/components/shared/ReferenceLinkList';
+import { RichTextNoteEditor } from '@/components/shared/RichTextNoteEditor';
 import {
   DifficultyBadge,
   LearningStatusBadge,
@@ -33,7 +37,7 @@ import {
 } from '@/components/shared/StatusBadges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input, Textarea } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/controls';
 import { EmptyState } from '@/components/ui/feedback';
 import { getLanguageOption, LANGUAGE_OPTIONS } from '@/data/languageOptions';
@@ -46,6 +50,7 @@ import {
 } from '@/domain/dates';
 import { computeAttemptXp } from '@/domain/xp';
 import type { QuickLogInput } from '@/hooks/useAppState';
+import { generateCodeExplanation } from '@/lib/aiExplain';
 import { buildReferenceLink } from '@/lib/referenceLinks';
 import { cn } from '@/lib/utils';
 import {
@@ -182,7 +187,18 @@ export function ProblemWorkspace({
   const [shortNote, setShortNote] = useState<string>(
     targetInitialAttempt?.shortNote ?? '',
   );
-  const [notesPreview, setNotesPreview] = useState(false);
+  const [customTags, setCustomTags] = useState<string[]>(
+    targetInitialAttempt?.customTags ?? [],
+  );
+  const [tagInput, setTagInput] = useState('');
+  const [aiSummary, setAiSummary] = useState<string>(
+    targetInitialAttempt?.aiSummary ?? '',
+  );
+  const [codeExplanation, setCodeExplanation] = useState<string>(
+    targetInitialAttempt?.codeExplanation ?? '',
+  );
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const [referenceLinks, setReferenceLinks] = useState<ReferenceLink[]>(
     targetInitialAttempt?.referenceLinks ?? [],
@@ -234,7 +250,12 @@ export function ProblemWorkspace({
     setConfidence(picked?.confidence ?? 4);
     setTimeSpentMinutes(picked?.timeSpentMinutes ?? 20);
     setShortNote(picked?.shortNote ?? '');
-    setNotesPreview(false);
+    setCustomTags(picked?.customTags ?? []);
+    setTagInput('');
+    setAiSummary(picked?.aiSummary ?? '');
+    setCodeExplanation(picked?.codeExplanation ?? '');
+    setAiGenerating(false);
+    setAiError(null);
     setReferenceLinks(picked?.referenceLinks ?? []);
     setRefUrlInput('');
     setRefLabelInput('');
@@ -369,10 +390,61 @@ export function ProblemWorkspace({
     if (attempt.shortNote) {
       setShortNote(attempt.shortNote);
     }
+    if (attempt.customTags && attempt.customTags.length > 0) {
+      setCustomTags(attempt.customTags);
+    }
+    if (attempt.aiSummary) {
+      setAiSummary(attempt.aiSummary);
+    }
+    if (attempt.codeExplanation) {
+      setCodeExplanation(attempt.codeExplanation);
+    }
     if (attempt.referenceLinks && attempt.referenceLinks.length > 0) {
       setReferenceLinks(attempt.referenceLinks);
     }
     setLeftTab('log');
+  };
+
+  const handleAddTag = (raw?: string) => {
+    const clean = (raw ?? tagInput)
+      .trim()
+      .replace(/^#/, '')
+      .toLowerCase();
+    if (!clean) return;
+    setCustomTags((prev) =>
+      prev.includes(clean) ? prev : [...prev, clean.slice(0, 32)],
+    );
+    if (!raw) setTagInput('');
+  };
+
+  const handleRemoveTag = (tag: string) => {
+    setCustomTags((prev) => prev.filter((item) => item !== tag));
+  };
+
+  const handleGenerateAiExplanation = async () => {
+    if (!solutionCode.trim()) return;
+    setAiGenerating(true);
+    setAiError(null);
+    try {
+      const result = await generateCodeExplanation({
+        problemTitle: summary.problem.title,
+        difficulty: summary.problem.difficulty,
+        language,
+        solutionCode,
+      });
+      setAiSummary(result.shortDescription);
+      setCodeExplanation(result.explanation);
+      setLeftTab('log');
+      setMobilePane('details');
+    } catch (err: unknown) {
+      setAiError(
+        err instanceof Error ? err.message : 'Failed to explain code with Gemini.',
+      );
+      setLeftTab('log');
+      setMobilePane('details');
+    } finally {
+      setAiGenerating(false);
+    }
   };
 
   const handleAddReferenceLink = () => {
@@ -439,6 +511,9 @@ export function ProblemWorkspace({
           assistanceLevel,
           confidence,
           shortNote,
+          customTags: customTags.length > 0 ? customTags : undefined,
+          aiSummary: aiSummary.trim() || undefined,
+          codeExplanation: codeExplanation.trim() || undefined,
           referenceLinks: finalReferences.length > 0 ? finalReferences : undefined,
           solutionCode: solutionCode.trim() ? solutionCode : undefined,
           language,
@@ -883,63 +958,104 @@ export function ProblemWorkspace({
                   )}
                 </div>
 
-                {/* Multiline Formatted Notes */}
+                {/* Rich Text Notes & Key Takeaways */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      <NotebookPen className="h-3.5 w-3.5" />
-                      6. Notes &amp; Approach
-                    </label>
-                    <div className="flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setNotesPreview(false)}
-                        className={cn(
-                          'rounded px-2 py-0.5 font-medium transition-colors',
-                          !notesPreview
-                            ? 'bg-background text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        Write
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setNotesPreview(true)}
-                        className={cn(
-                          'rounded px-2 py-0.5 font-medium transition-colors',
-                          notesPreview
-                            ? 'bg-background text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                      >
-                        Preview
-                      </button>
-                    </div>
-                  </div>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <NotebookPen className="h-3.5 w-3.5" />
+                    6. Notes &amp; Key Takeaways
+                  </label>
+                  <RichTextNoteEditor
+                    value={shortNote}
+                    onChange={setShortNote}
+                    rows={5}
+                    placeholder={
+                      '## Core Idea\n- **Invariant**: ...\n- ==Key trap to remember in 5 days==\n> Edge case: empty input or single element'
+                    }
+                  />
+                </div>
 
-                  {notesPreview ? (
-                    <div className="min-h-[112px] rounded-md border border-border bg-background/60 p-3">
-                      {shortNote.trim() ? (
-                        <FormattedNotes content={shortNote} />
-                      ) : (
-                        <p className="text-xs text-muted-foreground">
-                          Nothing written yet. Supports line breaks, `- bullets`, `**bold**`, and `` `code` ``.
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <Textarea
-                      rows={5}
-                      value={shortNote}
-                      onChange={(e) => setShortNote(e.target.value)}
-                      placeholder={
-                        'Key intuition, invariant, or edge cases...\n- Time: O(n), Space: O(n)\n- Watch out for empty inputs'
-                      }
-                      className="font-sans leading-relaxed"
+                {/* Self-Tags for Codebook Filtering */}
+                <div className="space-y-2">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Tag className="h-3.5 w-3.5" />
+                    7. Self-Tags (Codebook)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ',') {
+                          e.preventDefault();
+                          handleAddTag();
+                        }
+                      }}
+                      placeholder="e.g. monotonic-stack, tricky-edge, revisit"
+                      className="h-8 text-xs"
                     />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 shrink-0 text-xs"
+                      onClick={() => handleAddTag()}
+                      disabled={!tagInput.trim()}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
+                    </Button>
+                  </div>
+                  {customTags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {customTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary"
+                        >
+                          #{tag}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag(tag)}
+                            aria-label={`Remove tag ${tag}`}
+                            className="hover:text-foreground"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
                   )}
                 </div>
+
+                {/* Gemini 2.5 Flash AI Summary & Explanation */}
+                {(aiSummary || codeExplanation || aiError) && (
+                  <div className="space-y-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-sky-400">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Gemini 2.5 Flash Explanation
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAiSummary('');
+                          setCodeExplanation('');
+                          setAiError(null);
+                        }}
+                        className="text-[11px] text-muted-foreground hover:text-foreground"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                    {aiError && <p className="text-xs text-rose-400">{aiError}</p>}
+                    {aiSummary && (
+                      <p className="text-xs font-medium text-foreground">{aiSummary}</p>
+                    )}
+                    {codeExplanation && (
+                      <FormattedNotes content={codeExplanation} className="text-xs" />
+                    )}
+                  </div>
+                )}
 
                 {/* Manual Review Deck Selector */}
                 <div className="space-y-2 rounded-lg border border-border bg-muted/25 p-3">
@@ -1142,6 +1258,39 @@ export function ProblemWorkspace({
                           </div>
                         )}
 
+                        {attempt.customTags && attempt.customTags.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {attempt.customTags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary"
+                              >
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {(attempt.aiSummary || attempt.codeExplanation) && (
+                          <div className="space-y-1.5 rounded-md border border-sky-500/25 bg-sky-500/5 p-2.5">
+                            <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+                              <Sparkles className="h-3 w-3" />
+                              Gemini 2.5 Summary
+                            </p>
+                            {attempt.aiSummary && (
+                              <p className="text-xs font-medium text-foreground">
+                                {attempt.aiSummary}
+                              </p>
+                            )}
+                            {attempt.codeExplanation && (
+                              <FormattedNotes
+                                content={attempt.codeExplanation}
+                                className="text-xs"
+                              />
+                            )}
+                          </div>
+                        )}
+
                         {attempt.referenceLinks && attempt.referenceLinks.length > 0 && (
                           <ReferenceLinkList links={attempt.referenceLinks} />
                         )}
@@ -1239,6 +1388,27 @@ export function ProblemWorkspace({
 
               {solutionCode.trim() && (
                 <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 border-sky-500/30 bg-sky-500/10 px-2.5 text-xs text-sky-400 hover:bg-sky-500/20"
+                    disabled={aiGenerating}
+                    onClick={() => void handleGenerateAiExplanation()}
+                    title="Generate short description & code breakdown with Gemini 2.5 Flash"
+                  >
+                    {aiGenerating ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Explaining…
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        AI Explain
+                      </>
+                    )}
+                  </Button>
                   <Button
                     type="button"
                     size="sm"

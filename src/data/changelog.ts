@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.8.0';
 
 export const CHANGELOG_STORAGE_KEY = 'algocadence-last-seen-version';
 
@@ -16,6 +16,31 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: '1.8.0',
+    date: '2026-12-19',
+    title: 'Codebook, Gemini 2.5 AI Explainer & Rich Notes',
+    summary:
+      'Review every solution you coded in chronological order, self-tag patterns, write formatted study notes, and generate Gemini 2.5 Flash summaries & breakdowns.',
+    changes: [
+      {
+        type: 'added',
+        text: 'Added the Codebook section listing all coded submissions in solve order (#1 → #N) with search, language filters, and code inspector.',
+      },
+      {
+        type: 'added',
+        text: 'Added Gemini 2.5 Flash AI explanations via the explain-code Edge Function — generate short descriptions and step-by-step code breakdowns in one click.',
+      },
+      {
+        type: 'added',
+        text: 'Added custom self-tagging (#tags) on submissions to organize tricks, patterns, and edge cases.',
+      },
+      {
+        type: 'improved',
+        text: 'Upgraded solution notes to a Rich Text editor supporting highlights (==text==), italics, bold, headings, bullet/numbered lists, callouts, and inline code.',
+      },
+    ],
+  },
   {
     version: '1.7.0',
     date: '2026-12-16',

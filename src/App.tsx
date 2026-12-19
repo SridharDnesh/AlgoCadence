@@ -13,6 +13,7 @@ import {
 } from '@/data/changelog';
 import { AccountPage } from '@/features/account/AccountPage';
 import { ActivityPage } from '@/features/activity/ActivityPage';
+import { CodebookPage } from '@/features/codebook/CodebookPage';
 import { FriendsPage } from '@/features/friends/FriendsPage';
 import { OverviewPage } from '@/features/overview/OverviewPage';
 import { ReviewPage } from '@/features/review/ReviewPage';
@@ -167,6 +168,7 @@ function AlgoCadenceApp() {
   const sectionLabelMap: Record<NavSection, string> = {
     overview: 'Overview',
     roadmap: 'Roadmap',
+    codebook: 'Codebook',
     review: 'Review Deck',
     activity: 'Timeline',
     friends: 'Friends',
@@ -239,6 +241,18 @@ function AlgoCadenceApp() {
               totalSolved={state.totalSolved}
               onStartAttempt={openProblemWorkspace}
               onSetManualRevision={state.setManualRevision}
+            />
+          )}
+
+          {section === 'codebook' && (
+            <CodebookPage
+              attempts={state.activeAttempts}
+              units={state.units}
+              summaryBySlug={state.summaryBySlug}
+              theme={state.theme}
+              onUpdateAnnotations={state.updateAttemptAnnotations}
+              onOpenProblem={openProblemWorkspace}
+              onNavigate={handleNavigate}
             />
           )}
 

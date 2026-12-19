@@ -3,6 +3,7 @@ import {
   CalendarClock,
   Cloud,
   CloudOff,
+  Code2,
   Flame,
   History,
   LayoutDashboard,
@@ -26,6 +27,7 @@ import type { ThemeMode } from '@/types/domain';
 export type NavSection =
   | 'overview'
   | 'roadmap'
+  | 'codebook'
   | 'review'
   | 'activity'
   | 'friends'
@@ -71,6 +73,7 @@ export function SidebarShell({
   }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'roadmap', label: 'Roadmap', icon: MapIcon },
+    { id: 'codebook', label: 'Codebook', icon: Code2 },
     {
       id: 'review',
       label: 'Review',
@@ -344,7 +347,7 @@ export function SidebarShell({
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 backdrop-blur md:hidden"
         aria-label="Mobile navigation"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-6">
+        <div className="mx-auto grid max-w-lg grid-cols-7">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeSection === item.id;
@@ -354,7 +357,7 @@ export function SidebarShell({
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 className={cn(
-                  'relative flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors',
+                  'relative flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors',
                   active ? 'text-primary' : 'text-muted-foreground',
                 )}
               >

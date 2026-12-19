@@ -6,9 +6,9 @@ interface FormattedNotesProps {
   className?: string;
 }
 
-/** Parses inline `code` and **bold** spans safely without HTML injection. */
+/** Parses inline `code`, ==highlight==, **bold**, and *italic* safely without HTML injection. */
 function renderInline(text: string): ReactNode[] {
-  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  const tokens = text.split(/(`[^`]+`|==[^=]+==|\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
   return tokens.map((part, idx) => {
     if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
       return (
@@ -20,6 +20,16 @@ function renderInline(text: string): ReactNode[] {
         </code>
       );
     }
+    if (part.startsWith('==') && part.endsWith('==') && part.length >= 5) {
+      return (
+        <mark
+          key={idx}
+          className="rounded bg-amber-500/20 px-1 py-0.5 font-medium text-amber-300 ring-1 ring-amber-500/30"
+        >
+          {part.slice(2, -2)}
+        </mark>
+      );
+    }
     if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
       return (
         <strong key={idx} className="font-semibold text-foreground">
@@ -27,12 +37,19 @@ function renderInline(text: string): ReactNode[] {
         </strong>
       );
     }
+    if (part.startsWith('*') && part.endsWith('*') && part.length >= 3) {
+      return (
+        <em key={idx} className="italic text-foreground/90">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
     return <span key={idx}>{part}</span>;
   });
 }
 
 /**
- * Renders multiline notes with preserved line breaks, headings, lists, code fences, and inline code.
+ * Renders rich multiline notes with preserved line breaks, headings, callouts, highlights, lists, and code blocks.
  */
 export function FormattedNotes({ content, className }: FormattedNotesProps) {
   const normalized = content.replace(/\r\n/g, '\n').trimEnd();
@@ -55,7 +72,7 @@ export function FormattedNotes({ content, className }: FormattedNotesProps) {
         codeLines.push(lines[i] ?? '');
         i += 1;
       }
-      i += 1; // skip closing fence
+      i += 1;
       blocks.push(
         <pre
           key={`code-${blockKey++}`}
@@ -67,9 +84,26 @@ export function FormattedNotes({ content, className }: FormattedNotesProps) {
       continue;
     }
 
-    // Blank line separator
     if (line.trim() === '') {
       i += 1;
+      continue;
+    }
+
+    // Callout / Quote block (> line)
+    if (/^\s*>\s?/.test(line)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i] ?? '')) {
+        quoteLines.push((lines[i] ?? '').replace(/^\s*>\s?/, ''));
+        i += 1;
+      }
+      blocks.push(
+        <blockquote
+          key={`q-${blockKey++}`}
+          className="whitespace-pre-wrap rounded-r-md border-l-2 border-primary bg-primary/5 px-3 py-2 text-xs text-foreground"
+        >
+          {renderInline(quoteLines.join('\n'))}
+        </blockquote>,
+      );
       continue;
     }
 
@@ -82,7 +116,11 @@ export function FormattedNotes({ content, className }: FormattedNotesProps) {
           key={`h-${blockKey++}`}
           className={cn(
             'font-semibold text-foreground',
-            level === 1 ? 'text-sm' : 'text-xs uppercase tracking-wide text-muted-foreground',
+            level === 1
+              ? 'text-sm'
+              : level === 2
+                ? 'text-xs font-semibold text-emerald-400'
+                : 'text-xs uppercase tracking-wide text-muted-foreground',
           )}
         >
           {renderInline(headingMatch[2] ?? '')}
@@ -136,6 +174,7 @@ export function FormattedNotes({ content, className }: FormattedNotesProps) {
       i < lines.length &&
       (lines[i] ?? '').trim() !== '' &&
       !(lines[i] ?? '').trim().startsWith('```') &&
+      !/^\s*>\s?/.test(lines[i] ?? '') &&
       !/^(#{1,3})\s+/.test(lines[i] ?? '') &&
       !/^\s*[-*]\s+/.test(lines[i] ?? '') &&
       !/^\s*\d+\.\s+/.test(lines[i] ?? '')
@@ -152,7 +191,12 @@ export function FormattedNotes({ content, className }: FormattedNotesProps) {
   }
 
   return (
-    <div className={cn('space-y-2 text-xs leading-relaxed text-foreground sm:text-sm', className)}>
+    <div
+      className={cn(
+        'space-y-2 text-xs leading-relaxed text-foreground sm:text-sm',
+        className,
+      )}
+    >
       {blocks}
     </div>
   );

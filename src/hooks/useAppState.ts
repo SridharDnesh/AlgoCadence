@@ -15,6 +15,7 @@ import {
   resetCloudProgress,
   setCloudManualRevision,
   unfollowFriend,
+  updateCloudAttemptAnnotations,
   updateCloudProfile,
   type CloudProfile,
   type FriendConnection,
@@ -69,6 +70,9 @@ export interface QuickLogInput {
   referenceLinks?: ReferenceLink[];
   solutionCode?: string;
   language?: ProgrammingLanguage;
+  customTags?: string[];
+  aiSummary?: string;
+  codeExplanation?: string;
   isRevisionAttempt: boolean;
   revealedPreviousSolution: boolean;
   manualRevision?: ManualRevisionPlan;
@@ -386,6 +390,9 @@ export function useAppState() {
           referenceLinks: input.referenceLinks,
           solutionCode: input.solutionCode,
           language: input.language ?? preferredLanguage,
+          customTags: input.customTags,
+          aiSummary: input.aiSummary,
+          codeExplanation: input.codeExplanation,
           isRevisionAttempt: input.isRevisionAttempt,
           revealedPreviousSolution: input.revealedPreviousSolution,
           manualRevision: input.manualRevision,
@@ -407,6 +414,9 @@ export function useAppState() {
           referenceLinks: input.referenceLinks,
           solutionCode: input.solutionCode,
           language: input.language ?? preferredLanguage,
+          customTags: input.customTags,
+          aiSummary: input.aiSummary,
+          codeExplanation: input.codeExplanation,
           isRevisionAttempt: input.isRevisionAttempt,
           revealedPreviousSolution: input.revealedPreviousSolution,
           manualRevision: input.manualRevision,
@@ -422,6 +432,26 @@ export function useAppState() {
       activeAttempts,
       refreshCloud,
     ],
+  );
+
+  const updateAttemptAnnotations = useCallback(
+    async (
+      attemptId: string,
+      patch: {
+        shortNote?: string;
+        customTags?: string[];
+        aiSummary?: string;
+        codeExplanation?: string;
+      },
+    ) => {
+      if (user && isCloudMode) {
+        await updateCloudAttemptAnnotations(user.id, attemptId, patch);
+        await refreshCloud(user);
+      } else {
+        await repository.updateAttemptAnnotations(attemptId, patch);
+      }
+    },
+    [user, isCloudMode, refreshCloud],
   );
 
   const setManualRevision = useCallback(
@@ -503,6 +533,11 @@ export function useAppState() {
       solution_code: a.solutionCode?.trim() ? a.solutionCode : null,
       language: a.language ?? 'javascript',
       reference_links: a.referenceLinks ?? [],
+      custom_tags: a.customTags ?? [],
+      ai_summary: a.aiSummary?.trim() ? a.aiSummary.trim() : null,
+      code_explanation: a.codeExplanation?.trim()
+        ? a.codeExplanation.trim()
+        : null,
       is_revision_attempt: a.isRevisionAttempt,
       revealed_previous_solution: a.revealedPreviousSolution,
     }));
@@ -589,6 +624,7 @@ export function useAppState() {
     activeAttempts,
     ...derived,
     logAttempt,
+    updateAttemptAnnotations,
     rescheduleRevision,
     setManualRevision,
     followByCode: async (code: string) => {

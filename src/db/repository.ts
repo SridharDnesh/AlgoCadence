@@ -68,6 +68,9 @@ export interface RecordAttemptInput {
   patternRecognition?: string;
   solutionCode?: string;
   language?: ProgrammingLanguage;
+  customTags?: string[];
+  aiSummary?: string;
+  codeExplanation?: string;
   additionalNotes?: string;
 }
 
@@ -109,6 +112,12 @@ export class DsaRepository {
       patternRecognition: input.patternRecognition?.trim() || undefined,
       solutionCode: input.solutionCode?.trim() ? input.solutionCode : undefined,
       language: input.language,
+      customTags:
+        input.customTags && input.customTags.length > 0
+          ? Array.from(new Set(input.customTags.map((t) => t.trim()).filter(Boolean)))
+          : undefined,
+      aiSummary: input.aiSummary?.trim() || undefined,
+      codeExplanation: input.codeExplanation?.trim() || undefined,
       additionalNotes: input.additionalNotes?.trim() || undefined,
     };
 
@@ -199,6 +208,34 @@ export class DsaRepository {
     );
 
     return attempt;
+  }
+
+  async updateAttemptAnnotations(
+    attemptId: string,
+    patch: {
+      shortNote?: string;
+      customTags?: string[];
+      aiSummary?: string;
+      codeExplanation?: string;
+    },
+  ): Promise<void> {
+    const updatePayload: Partial<ProblemAttempt> = {};
+    if (patch.shortNote !== undefined) {
+      updatePayload.shortNote = patch.shortNote.trim();
+    }
+    if (patch.customTags !== undefined) {
+      const cleaned = Array.from(
+        new Set(patch.customTags.map((t) => t.trim()).filter(Boolean)),
+      );
+      updatePayload.customTags = cleaned.length > 0 ? cleaned : undefined;
+    }
+    if (patch.aiSummary !== undefined) {
+      updatePayload.aiSummary = patch.aiSummary.trim() || undefined;
+    }
+    if (patch.codeExplanation !== undefined) {
+      updatePayload.codeExplanation = patch.codeExplanation.trim() || undefined;
+    }
+    await this.database.problemAttempts.update(attemptId, updatePayload);
   }
 
   async setManualRevision(

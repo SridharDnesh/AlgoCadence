@@ -132,6 +132,9 @@ export const ProblemAttemptSchema = z.object({
   patternRecognition: z.string().optional(),
   solutionCode: z.string().optional(),
   language: ProgrammingLanguageSchema.optional(),
+  customTags: z.array(z.string()).optional(),
+  aiSummary: z.string().optional(),
+  codeExplanation: z.string().optional(),
   additionalNotes: z.string().optional(),
 });
 

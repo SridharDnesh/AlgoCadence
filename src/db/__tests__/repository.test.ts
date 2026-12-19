@@ -189,4 +189,41 @@ describe('DsaRepository & IndexedDB persistence', () => {
       await testDb.revisionSchedules.where('problemId').equals('prob-valid-anagram').count(),
     ).toBe(0);
   });
+
+  it('persists and updates custom tags, rich-text notes, and AI explanations on attempts', async () => {
+    const attempt = await repo.recordAttempt({
+      problemId: 'prob-two-sum',
+      localDate: '2026-12-19',
+      timeSpentMinutes: 14,
+      outcome: 'Solved',
+      assistanceLevel: 'Completely independent',
+      confidence: 4,
+      weaknessTagIds: [],
+      shortNote: '## Idea\n- ==Hash complement lookup==',
+      customTags: ['hash-map', 'o-n'],
+      aiSummary: 'Single-pass complement map in O(n).',
+      codeExplanation: '- Track each seen number\n- Return pair when complement matches',
+      solutionCode: 'function twoSum(nums, target) { return []; }',
+      language: 'javascript',
+      isRevisionAttempt: false,
+      revealedPreviousSolution: false,
+    });
+
+    expect(attempt.customTags).toEqual(['hash-map', 'o-n']);
+    expect(attempt.aiSummary).toBe('Single-pass complement map in O(n).');
+
+    await repo.updateAttemptAnnotations(attempt.id, {
+      customTags: ['hash-map', 'interview-classic'],
+      shortNote: 'Updated **rich** note\n> Edge case: duplicate values',
+      aiSummary: 'Updated Gemini 2.5 summary',
+    });
+
+    const reloaded = await testDb.problemAttempts.get(attempt.id);
+    expect(reloaded?.customTags).toEqual(['hash-map', 'interview-classic']);
+    expect(reloaded?.shortNote).toBe('Updated **rich** note\n> Edge case: duplicate values');
+    expect(reloaded?.aiSummary).toBe('Updated Gemini 2.5 summary');
+    expect(reloaded?.codeExplanation).toBe(
+      '- Track each seen number\n- Return pair when complement matches',
+    );
+  });
 });
