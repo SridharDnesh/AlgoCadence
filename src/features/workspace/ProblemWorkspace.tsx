@@ -1062,7 +1062,7 @@ export function ProblemWorkspace({
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       <Calendar className="h-3.5 w-3.5" />
-                      7. Manual Review Deck
+                      8. Manual Review Deck
                     </label>
                     {!manualOverrideRevision &&
                       needsRecallSuggestion(outcome, assistanceLevel, confidence) && (
