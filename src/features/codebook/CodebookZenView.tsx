@@ -15,22 +15,29 @@ import {
   Minimize2,
   NotebookPen,
   Plus,
-  RefreshCw,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { CodeEditor } from '@/components/code/CodeEditor';
 import { FormattedNotes } from '@/components/shared/FormattedNotes';
 import { ReferenceLinkList } from '@/components/shared/ReferenceLinkList';
 import { RichTextNoteEditor } from '@/components/shared/RichTextNoteEditor';
-import { DifficultyBadge } from '@/components/shared/StatusBadges';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getLanguageOption } from '@/data/languageOptions';
 import { formatDisplayDate } from '@/domain/dates';
-import type { ProblemAttempt, ProblemProgressSummary, ThemeMode } from '@/types/domain';
+import type {
+  CodeChatMessage,
+  ProblemAttempt,
+  ProblemProgressSummary,
+  ThemeMode,
+} from '@/types/domain';
 import { cn } from '@/lib/utils';
-import { getLanguagePillClass, getTagPillClass } from './codebookTheme';
+import { CodeAiChatPanel } from './CodeAiChatPanel';
+import {
+  getDifficultyTextClass,
+  getLanguagePillClass,
+  getTagPillClass,
+} from './codebookTheme';
 
 export interface CodebookEntry {
   attempt: ProblemAttempt;
@@ -42,11 +49,19 @@ interface CodebookZenViewProps {
   entries: CodebookEntry[];
   activeIndex: number;
   theme: ThemeMode;
-  explainingId: string | null;
-  explainError?: string;
   onChangeIndex: (nextIndex: number) => void;
   onClose: () => void;
-  onExplainWithAi: (entry: CodebookEntry) => Promise<void>;
+  onUpdateAnnotations: (
+    attemptId: string,
+    patch: {
+      shortNote?: string;
+      customTags?: string[];
+      aiSummary?: string;
+      codeExplanation?: string;
+      aiChat?: CodeChatMessage[];
+      hiddenInCodebook?: boolean;
+    },
+  ) => Promise<void>;
   onAddTag: (attempt: ProblemAttempt, rawTag: string) => Promise<void>;
   onRemoveTag: (attempt: ProblemAttempt, tag: string) => Promise<void>;
   onSaveNote: (attemptId: string, note: string) => Promise<void>;
@@ -62,17 +77,15 @@ type ZenLayout = 'split' | 'code' | 'notes';
 
 /**
  * Full-screen distraction-free VS Code-style Zen Mode for revising saved
- * solutions, rich notes, custom tags, and AI explanations.
+ * solutions, rich notes, custom tags, and conversational Gemini coaching.
  */
 export function CodebookZenView({
   entries,
   activeIndex,
   theme,
-  explainingId,
-  explainError,
   onChangeIndex,
   onClose,
-  onExplainWithAi,
+  onUpdateAnnotations,
   onAddTag,
   onRemoveTag,
   onSaveNote,
@@ -134,8 +147,8 @@ export function CodebookZenView({
 
   const { attempt, solveNumber, meta } = entry;
   const problem = meta?.summary.problem;
+  const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
   const langOpt = getLanguageOption(attempt.language);
-  const isExplaining = explainingId === attempt.id;
 
   const handleCopy = async () => {
     if (!attempt.solutionCode) return;
@@ -156,28 +169,34 @@ export function CodebookZenView({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-background text-foreground animate-fade-up"
+      className="fixed inset-0 z-50 flex flex-col bg-background text-foreground"
       role="dialog"
       aria-modal="true"
       aria-label="Zen Revision Mode"
     >
-      {/* Minimal Zen Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background/95 px-4 backdrop-blur sm:px-8">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-400">
+      {/* Non-breaking 3-zone Zen Top Bar */}
+      <header className="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-b border-border/70 bg-background/95 px-3 backdrop-blur sm:gap-4 sm:px-6">
+        {/* Zone 1: Title + Metadata */}
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-400">
             #{solveNumber}
           </span>
           <h2 className="truncate text-sm font-semibold tracking-tight sm:text-base">
-            {problem?.title ?? attempt.problemId.replace(/^prob-/, '')}
+            {problemTitle}
           </h2>
           {problem && (
-            <span className="hidden sm:inline-flex">
-              <DifficultyBadge difficulty={problem.difficulty} />
+            <span
+              className={cn(
+                'hidden shrink-0 font-mono text-[11px] font-semibold md:inline',
+                getDifficultyTextClass(problem.difficulty),
+              )}
+            >
+              {problem.difficulty}
             </span>
           )}
           <span
             className={cn(
-              'hidden rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium md:inline-flex',
+              'hidden shrink-0 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium lg:inline-flex',
               getLanguagePillClass(attempt.language),
             )}
           >
@@ -188,7 +207,7 @@ export function CodebookZenView({
               href={problem.leetcodeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden items-center gap-1 text-xs text-muted-foreground hover:text-foreground lg:inline-flex"
+              className="hidden shrink-0 text-muted-foreground hover:text-foreground xl:inline-flex"
               title="Open on LeetCode"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -196,40 +215,42 @@ export function CodebookZenView({
           )}
         </div>
 
-        {/* Center Pager */}
-        <div className="flex items-center gap-1 rounded-lg border border-border/70 bg-muted/30 p-0.5">
+        {/* Zone 2: Horizontal Prev / Next Pager */}
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-border/70 bg-muted/30 p-0.5">
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className="h-7 px-2 text-xs"
+            className="h-7 shrink-0 px-2 text-xs"
             disabled={activeIndex <= 0}
             onClick={() => onChangeIndex(activeIndex - 1)}
             title="Previous solution (←)"
+            aria-label="Previous solution"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Prev</span>
+            <span className="hidden md:inline">Prev</span>
           </Button>
-          <span className="px-2 font-mono text-[11px] tabular-nums text-muted-foreground">
-            {activeIndex + 1} / {entries.length}
+          <span className="shrink-0 px-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+            {activeIndex + 1}/{entries.length}
           </span>
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className="h-7 px-2 text-xs"
+            className="h-7 shrink-0 px-2 text-xs"
             disabled={activeIndex >= entries.length - 1}
             onClick={() => onChangeIndex(activeIndex + 1)}
             title="Next solution (→)"
+            aria-label="Next solution"
           >
-            <span className="hidden sm:inline">Next</span>
+            <span className="hidden md:inline">Next</span>
             <ChevronRight className="h-3.5 w-3.5" />
           </Button>
         </div>
 
-        {/* Right Controls */}
-        <div className="flex items-center gap-1.5">
-          <div className="hidden items-center rounded-lg border border-border/70 bg-muted/30 p-0.5 md:flex">
+        {/* Zone 3: Layout, Recall Veil, Hide, Exit */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="hidden items-center rounded-lg border border-border/70 bg-muted/30 p-0.5 xl:flex">
             {(
               [
                 { id: 'split', label: 'Split', icon: Columns2 },
@@ -261,21 +282,18 @@ export function CodebookZenView({
             type="button"
             size="sm"
             variant={hideCode ? 'secondary' : 'ghost'}
-            className="h-8 px-2.5 text-xs"
+            className="h-8 shrink-0 px-2 text-xs"
             onClick={() => setHideCode((prev) => !prev)}
             title="Hide code for active recall"
           >
             {hideCode ? (
-              <>
-                <Eye className="h-3.5 w-3.5 text-amber-400" />
-                <span className="hidden sm:inline">Reveal</span>
-              </>
+              <Eye className="h-3.5 w-3.5 text-amber-400" />
             ) : (
-              <>
-                <EyeOff className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Recall Veil</span>
-              </>
+              <EyeOff className="h-3.5 w-3.5" />
             )}
+            <span className="hidden md:inline">
+              {hideCode ? 'Reveal' : 'Veil'}
+            </span>
           </Button>
 
           <Button
@@ -283,7 +301,7 @@ export function CodebookZenView({
             size="sm"
             variant="ghost"
             className={cn(
-              'h-8 px-2 text-xs',
+              'h-8 shrink-0 px-2 text-xs',
               attempt.hiddenInCodebook
                 ? 'text-amber-400 hover:text-amber-300'
                 : 'text-muted-foreground hover:text-foreground',
@@ -297,51 +315,51 @@ export function CodebookZenView({
                 : 'Hide submission from Codebook'
             }
           >
-            {attempt.hiddenInCodebook ? (
-              <Eye className="h-3.5 w-3.5" />
-            ) : (
-              <EyeOff className="h-3.5 w-3.5" />
-            )}
+            <span className="hidden sm:inline">
+              {attempt.hiddenInCodebook ? 'Unhide' : 'Hide'}
+            </span>
           </Button>
 
           <Button
             type="button"
             size="sm"
             variant="outline"
-            className="h-8 gap-1.5 text-xs"
+            className="h-8 shrink-0 gap-1 px-2.5 text-xs"
             onClick={onClose}
             title="Exit Zen Mode (Esc)"
           >
             <Minimize2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Exit Zen</span>
+            <span className="hidden sm:inline">Exit</span>
           </Button>
         </div>
       </header>
 
-      {/* Centered Breathable Zen Workspace */}
-      <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col overflow-hidden px-4 py-5 sm:px-8 sm:py-7">
+      {/* Main Zen Stage */}
+      <div className="mx-auto w-full max-w-[1440px] flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:overflow-hidden lg:py-6">
         <div
           className={cn(
-            'grid h-full min-h-0 gap-6 lg:gap-10',
-            layout === 'split' ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1',
+            'grid gap-6 lg:h-full',
+            layout === 'split'
+              ? 'grid-cols-1 lg:grid-cols-12 lg:gap-8'
+              : 'grid-cols-1',
           )}
         >
-          {/* Code Column */}
+          {/* Left: Full-Height Monaco Editor */}
           {layout !== 'notes' && (
             <section
               className={cn(
-                'flex min-h-[320px] flex-col overflow-hidden rounded-xl border border-border/70 bg-card/40',
-                layout === 'split' ? 'lg:col-span-7' : 'mx-auto w-full max-w-5xl',
+                'flex flex-col overflow-hidden rounded-xl border border-border/80 bg-card/50',
+                layout === 'split' ? 'lg:col-span-6' : 'mx-auto w-full max-w-5xl',
               )}
             >
-              <div className="flex items-center justify-between border-b border-border/60 px-4 py-2.5 text-xs">
+              <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2.5 text-xs">
                 <div className="flex items-center gap-2 font-mono text-muted-foreground">
                   <Code2 className="h-3.5 w-3.5 text-emerald-500" />
                   <span>{langOpt.label}</span>
                   <span>•</span>
                   <span>{formatDisplayDate(attempt.localDate)}</span>
                   <span>•</span>
-                  <span>Confidence {attempt.confidence}/5</span>
+                  <span>C{attempt.confidence}/5</span>
                 </div>
                 <Button
                   type="button"
@@ -365,14 +383,14 @@ export function CodebookZenView({
               </div>
 
               {hideCode ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+                <div className="flex min-h-[380px] flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
                   <EyeOff className="h-8 w-8 text-amber-400/80" />
                   <div className="max-w-sm space-y-1">
                     <p className="text-sm font-medium text-foreground">
                       Code hidden for active recall
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Walk through the invariant, edge cases, and complexity in your head before revealing your code.
+                      Walk through the invariant, edge cases, and complexity before revealing your code.
                     </p>
                   </div>
                   <Button
@@ -386,34 +404,34 @@ export function CodebookZenView({
                   </Button>
                 </div>
               ) : (
-                <div className="min-h-0 flex-1">
+                <div className="w-full flex-1 overflow-hidden">
                   <CodeEditor
                     value={attempt.solutionCode ?? ''}
                     language={attempt.language ?? 'javascript'}
                     theme={theme}
                     readOnly
-                    height="100%"
+                    height="calc(100vh - 10.75rem)"
                   />
                 </div>
               )}
             </section>
           )}
 
-          {/* Notes & AI Column */}
+          {/* Right: Spacious Notes + AI Coach Chat + Tags */}
           {layout !== 'code' && (
             <section
               className={cn(
-                'flex min-h-0 flex-col gap-6 overflow-y-auto pr-1',
+                'flex flex-col gap-6 lg:h-full lg:overflow-y-auto lg:pr-2',
                 layout === 'split'
-                  ? 'lg:col-span-5'
+                  ? 'lg:col-span-6'
                   : 'mx-auto w-full max-w-3xl',
               )}
             >
-              {/* Self-Tags */}
-              <div className="space-y-2.5">
+              {/* Custom Self-Tags */}
+              <div className="space-y-2">
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <Hash className="h-3.5 w-3.5" />
-                  Tags
+                  Self-Tags
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(attempt.customTags ?? []).map((tag) => (
@@ -465,61 +483,10 @@ export function CodebookZenView({
                 </div>
               </div>
 
-              {/* AI Breakdown */}
-              <div className="space-y-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-4">
+              {/* Big Spacious Revision Notes */}
+              <div className="space-y-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-400">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    AI Summary &amp; Walkthrough
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 px-2 text-xs text-sky-400 hover:text-sky-300"
-                    disabled={isExplaining}
-                    onClick={() => void onExplainWithAi(entry)}
-                  >
-                    {isExplaining ? (
-                      <>
-                        <RefreshCw className="h-3 w-3 animate-spin" />
-                        Generating...
-                      </>
-                    ) : attempt.codeExplanation ? (
-                      'Regenerate'
-                    ) : (
-                      'Explain with Gemini'
-                    )}
-                  </Button>
-                </div>
-
-                {explainError && (
-                  <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400">
-                    {explainError}
-                  </p>
-                )}
-
-                {attempt.aiSummary && (
-                  <p className="text-sm font-medium leading-relaxed text-foreground">
-                    {attempt.aiSummary}
-                  </p>
-                )}
-
-                {attempt.codeExplanation ? (
-                  <FormattedNotes content={attempt.codeExplanation} />
-                ) : (
-                  !attempt.aiSummary && (
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      Generate a concise summary and step-by-step code walkthrough whenever you want a quick refresher.
-                    </p>
-                  )
-                )}
-              </div>
-
-              {/* Rich Text Revision Notes */}
-              <div className="space-y-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
                     <NotebookPen className="h-3.5 w-3.5" />
                     My Revision Notes
                   </p>
@@ -527,15 +494,15 @@ export function CodebookZenView({
                     <Button
                       type="button"
                       size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs"
+                      variant="outline"
+                      className="h-7 px-2.5 text-xs"
                       onClick={() => {
                         setNoteDraft(attempt.shortNote);
                         setEditingNote(true);
                       }}
                     >
                       <Edit3 className="h-3 w-3" />
-                      {attempt.shortNote ? 'Edit' : 'Write Notes'}
+                      {attempt.shortNote ? 'Edit Notes' : 'Write Notes'}
                     </Button>
                   )}
                 </div>
@@ -545,7 +512,8 @@ export function CodebookZenView({
                     <RichTextNoteEditor
                       value={noteDraft}
                       onChange={setNoteDraft}
-                      rows={6}
+                      rows={14}
+                      minHeightClass="min-h-[300px]"
                     />
                     <div className="flex justify-end gap-2">
                       <Button
@@ -567,16 +535,33 @@ export function CodebookZenView({
                     </div>
                   </div>
                 ) : attempt.shortNote.trim() ? (
-                  <FormattedNotes content={attempt.shortNote} />
+                  <div className="min-h-[120px] rounded-lg bg-background/40 p-4">
+                    <FormattedNotes content={attempt.shortNote} />
+                  </div>
                 ) : (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Jot down ==key invariants==, pitfalls, or mental cues here so future revisions click in seconds.
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNoteDraft('');
+                      setEditingNote(true);
+                    }}
+                    className="w-full rounded-lg border border-dashed border-amber-500/30 bg-background/30 p-6 text-left text-xs leading-relaxed text-muted-foreground transition-colors hover:border-amber-400/50 hover:text-foreground"
+                  >
+                    Click here to write rich revision notes — ==key tricks==, complexity, or edge cases you want to remember in 5 days.
+                  </button>
                 )}
               </div>
 
+              {/* Conversational Gemini AI Summary & Follow-up Chat */}
+              <CodeAiChatPanel
+                attempt={attempt}
+                problemTitle={problemTitle}
+                difficulty={problem?.difficulty}
+                onUpdateAnnotations={onUpdateAnnotations}
+              />
+
               {attempt.referenceLinks && attempt.referenceLinks.length > 0 && (
-                <div className="space-y-2 border-t border-border/60 pt-5">
+                <div className="space-y-2 border-t border-border/60 pt-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     Study Links
                   </p>
@@ -585,7 +570,7 @@ export function CodebookZenView({
               )}
 
               {meta && (
-                <div className="border-t border-border/60 pt-4">
+                <div className="pb-4 pt-1">
                   <Button
                     type="button"
                     size="sm"

@@ -25,27 +25,23 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     changes: [
       {
         type: 'added',
-        text: 'Added the Codebook section (defaulting to JavaScript) with solve-order cards (#1 → #N), search, language & tag filters, and expandable code inspection.',
+        text: 'Added the Codebook section (defaulting to JavaScript & Newest First) with List, Cards, and Single Focus views, plus date filtering and date search.',
       },
       {
         type: 'added',
-        text: 'Added VS Code-style full-screen Zen Mode for distraction-free revision with keyboard navigation, active recall veil, split/code/notes layouts, and inline note editing.',
+        text: 'Added VS Code-style full-screen Zen Mode (Monaco default) with horizontal Prev/Next navigation, active recall veil, and spacious rich-text note editing.',
       },
       {
         type: 'added',
-        text: 'Added Gemini 3.5 Flash Lite AI explanations via the explain-code Edge Function — generate short descriptions and step-by-step code breakdowns in one click.',
+        text: 'Added Gemini 3.5 Flash Lite AI Summary Only (low-token cached), Full Breakdown, and persistent follow-up Coach Chat via the explain-code Edge Function.',
       },
       {
         type: 'added',
-        text: 'Added Hide/Unhide controls on Codebook submissions plus color-coded language badges, tag pills, AI cards, and Revision Notes panels.',
-      },
-      {
-        type: 'added',
-        text: 'Added custom self-tagging (#tags) on submissions to organize tricks, patterns, and edge cases.',
+        text: 'Added Hide/Unhide submission controls and custom #tags with distinct language, difficulty, and note color accents.',
       },
       {
         type: 'improved',
-        text: 'Upgraded solution notes to a Rich Text editor supporting highlights (==text==), italics, bold, headings, bullet/numbered lists, callouts, and inline code.',
+        text: 'Upgraded solution notes to a spacious, resizable Rich Text editor supporting highlights (==text==), italics, bold, headings, bullet/numbered lists, callouts, and inline code.',
       },
     ],
   },

@@ -442,17 +442,63 @@ export function useAppState() {
         customTags?: string[];
         aiSummary?: string;
         codeExplanation?: string;
+        aiChat?: import('@/types/domain').CodeChatMessage[];
         hiddenInCodebook?: boolean;
       },
     ) => {
       if (user && isCloudMode) {
-        await updateCloudAttemptAnnotations(user.id, attemptId, patch);
-        await refreshCloud(user);
+        const previousSnapshot = cloudData;
+        // Optimistic update so Hide / Tag / Notes / Chat feel instant
+        setCloudData((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            attempts: prev.attempts.map((a) => {
+              if (a.id !== attemptId) return a;
+              return {
+                ...a,
+                ...(patch.shortNote !== undefined
+                  ? { shortNote: patch.shortNote.trim() }
+                  : {}),
+                ...(patch.customTags !== undefined
+                  ? {
+                      customTags:
+                        patch.customTags.length > 0 ? patch.customTags : undefined,
+                    }
+                  : {}),
+                ...(patch.aiSummary !== undefined
+                  ? { aiSummary: patch.aiSummary.trim() || undefined }
+                  : {}),
+                ...(patch.codeExplanation !== undefined
+                  ? { codeExplanation: patch.codeExplanation.trim() || undefined }
+                  : {}),
+                ...(patch.aiChat !== undefined
+                  ? { aiChat: patch.aiChat.length > 0 ? patch.aiChat : undefined }
+                  : {}),
+                ...(patch.hiddenInCodebook !== undefined
+                  ? { hiddenInCodebook: patch.hiddenInCodebook }
+                  : {}),
+              };
+            }),
+          };
+        });
+
+        try {
+          setCloudError(null);
+          await updateCloudAttemptAnnotations(user.id, attemptId, patch);
+          void refreshCloud(user);
+        } catch (err: unknown) {
+          setCloudData(previousSnapshot);
+          const msg =
+            err instanceof Error ? err.message : 'Failed to update submission';
+          setCloudError(msg);
+          throw err;
+        }
       } else {
         await repository.updateAttemptAnnotations(attemptId, patch);
       }
     },
-    [user, isCloudMode, refreshCloud],
+    [user, isCloudMode, cloudData, refreshCloud],
   );
 
   const setManualRevision = useCallback(

@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownUp,
+  BookOpen,
+  Calendar,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Code2,
   Copy,
@@ -11,10 +15,11 @@ import {
   Eye,
   EyeOff,
   Hash,
+  LayoutGrid,
+  LayoutList,
   Maximize2,
   NotebookPen,
   Plus,
-  RefreshCw,
   Search,
   Sparkles,
   Tag,
@@ -32,23 +37,22 @@ import { Input } from '@/components/ui/input';
 import { getLanguageOption, LANGUAGE_OPTIONS } from '@/data/languageOptions';
 import { formatDisplayDate } from '@/domain/dates';
 import type { LearningUnit } from '@/hooks/useAppState';
-import {
-  checkAiExplainerStatus,
-  generateCodeExplanation,
-} from '@/lib/aiExplain';
+import { checkAiExplainerStatus } from '@/lib/aiExplain';
 import { cn } from '@/lib/utils';
 import type {
+  CodeChatMessage,
   ProblemAttempt,
   ProblemProgressSummary,
   ProgrammingLanguage,
   ThemeMode,
 } from '@/types/domain';
+import { CodeAiChatPanel } from './CodeAiChatPanel';
+import { CodebookZenView, type CodebookEntry } from './CodebookZenView';
 import {
   getDifficultyTextClass,
   getLanguagePillClass,
   getTagPillClass,
 } from './codebookTheme';
-import { CodebookZenView, type CodebookEntry } from './CodebookZenView';
 
 interface CodebookPageProps {
   attempts: ProblemAttempt[];
@@ -62,6 +66,7 @@ interface CodebookPageProps {
       customTags?: string[];
       aiSummary?: string;
       codeExplanation?: string;
+      aiChat?: CodeChatMessage[];
       hiddenInCodebook?: boolean;
     },
   ) => Promise<void>;
@@ -73,6 +78,8 @@ interface CodebookPageProps {
   onNavigate: (section: NavSection) => void;
 }
 
+type CodebookViewMode = 'cards' | 'list' | 'single';
+
 export function CodebookPage({
   attempts,
   units,
@@ -82,24 +89,27 @@ export function CodebookPage({
   onOpenProblem,
   onNavigate,
 }: CodebookPageProps) {
+  // Default newest-first and JavaScript filter
   const [sortOrder, setSortOrder] = useState<'chronological' | 'latest'>('latest');
+  const [viewMode, setViewMode] = useState<CodebookViewMode>('cards');
   const [search, setSearch] = useState('');
+  const [selectedDate, setSelectedDate] = useState('');
   const [selectedTag, setSelectedTag] = useState<string>('all');
-  // Primary language defaults to JavaScript as requested
   const [selectedLang, setSelectedLang] = useState<ProgrammingLanguage | 'all'>('javascript');
   const [showHidden, setShowHidden] = useState(false);
 
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [monacoIds, setMonacoIds] = useState<Record<string, boolean>>({});
+  const [singleFocusId, setSingleFocusId] = useState<string | null>(null);
+
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
   const [tagInputById, setTagInputById] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [zenAttemptId, setZenAttemptId] = useState<string | null>(null);
-  const [explainingId, setExplainingId] = useState<string | null>(null);
-  const [explainErrors, setExplainErrors] = useState<Record<string, string>>({});
   const [aiStatus, setAiStatus] = useState<{
     serverConfigured: boolean;
     hasLocalKey: boolean;
@@ -207,6 +217,9 @@ export function CodebookPage({
       ) {
         return false;
       }
+      if (selectedDate && attempt.localDate !== selectedDate) {
+        return false;
+      }
       if (
         selectedTag !== 'all' &&
         !(attempt.customTags ?? []).includes(selectedTag)
@@ -214,9 +227,12 @@ export function CodebookPage({
         return false;
       }
       if (q) {
+        const displayDate = formatDisplayDate(attempt.localDate);
         const haystack = [
           meta?.summary.problem.title ?? '',
           meta?.categoryName ?? '',
+          attempt.localDate,
+          displayDate,
           attempt.shortNote,
           attempt.aiSummary ?? '',
           attempt.codeExplanation ?? '',
@@ -231,12 +247,28 @@ export function CodebookPage({
     });
 
     return sortOrder === 'latest' ? [...filtered].reverse() : filtered;
-  }, [visibleByHiddenState, selectedTag, selectedLang, search, sortOrder]);
+  }, [
+    visibleByHiddenState,
+    selectedTag,
+    selectedLang,
+    selectedDate,
+    search,
+    sortOrder,
+  ]);
 
   const zenIndex = useMemo(() => {
     if (!zenAttemptId) return -1;
     return visibleEntries.findIndex((item) => item.attempt.id === zenAttemptId);
   }, [visibleEntries, zenAttemptId]);
+
+  const singleIndex = useMemo(() => {
+    if (visibleEntries.length === 0) return -1;
+    if (!singleFocusId) return 0;
+    const found = visibleEntries.findIndex((e) => e.attempt.id === singleFocusId);
+    return found >= 0 ? found : 0;
+  }, [visibleEntries, singleFocusId]);
+
+  const singleEntry = singleIndex >= 0 ? visibleEntries[singleIndex] : undefined;
 
   const handleCopyCode = async (attemptId: string, code: string) => {
     await navigator.clipboard.writeText(code);
@@ -254,64 +286,56 @@ export function CodebookPage({
       setTagInputById((prev) => ({ ...prev, [attempt.id]: '' }));
       return;
     }
-    await onUpdateAnnotations(attempt.id, {
-      customTags: [...existing, normalized],
-    });
-    setTagInputById((prev) => ({ ...prev, [attempt.id]: '' }));
+    setActionError(null);
+    try {
+      await onUpdateAnnotations(attempt.id, {
+        customTags: [...existing, normalized],
+      });
+      setTagInputById((prev) => ({ ...prev, [attempt.id]: '' }));
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Failed to save tag');
+    }
   };
 
   const handleRemoveTag = async (attempt: ProblemAttempt, tagToRemove: string) => {
-    const next = (attempt.customTags ?? []).filter((t) => t !== tagToRemove);
-    await onUpdateAnnotations(attempt.id, { customTags: next });
+    setActionError(null);
+    try {
+      const next = (attempt.customTags ?? []).filter((t) => t !== tagToRemove);
+      await onUpdateAnnotations(attempt.id, { customTags: next });
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Failed to remove tag');
+    }
   };
 
   const handleSaveNotes = async (attemptId: string, noteText: string) => {
     setSavingNoteId(attemptId);
+    setActionError(null);
     try {
       await onUpdateAnnotations(attemptId, { shortNote: noteText });
       setEditingNoteId(null);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : 'Failed to save notes');
     } finally {
       setSavingNoteId(null);
     }
   };
 
   const handleToggleHidden = async (attempt: ProblemAttempt, hidden: boolean) => {
-    await onUpdateAnnotations(attempt.id, { hiddenInCodebook: hidden });
-    if (zenAttemptId === attempt.id && hidden) {
-      const remaining = visibleEntries.filter((item) => item.attempt.id !== attempt.id);
-      setZenAttemptId(remaining[0]?.attempt.id ?? null);
-    }
-  };
-
-  const handleExplainWithAi = async ({ attempt, meta }: CodebookEntry) => {
-    if (!attempt.solutionCode?.trim()) return;
-    setExplainingId(attempt.id);
-    setExplainErrors((prev) => {
-      const copy = { ...prev };
-      delete copy[attempt.id];
-      return copy;
-    });
+    setActionError(null);
     try {
-      const res = await generateCodeExplanation({
-        problemTitle:
-          meta?.summary.problem.title ?? attempt.problemId.replace(/^prob-/, ''),
-        difficulty: meta?.summary.problem.difficulty,
-        language: attempt.language ?? 'javascript',
-        solutionCode: attempt.solutionCode,
-        attemptId: attempt.id,
-      });
-      await onUpdateAnnotations(attempt.id, {
-        aiSummary: res.shortDescription,
-        codeExplanation: res.explanation,
-      });
+      await onUpdateAnnotations(attempt.id, { hiddenInCodebook: hidden });
+      if (zenAttemptId === attempt.id && hidden) {
+        const remaining = visibleEntries.filter((item) => item.attempt.id !== attempt.id);
+        setZenAttemptId(remaining[0]?.attempt.id ?? null);
+      }
+      if (singleFocusId === attempt.id && hidden) {
+        const remaining = visibleEntries.filter((item) => item.attempt.id !== attempt.id);
+        setSingleFocusId(remaining[0]?.attempt.id ?? null);
+      }
     } catch (err: unknown) {
-      setExplainErrors((prev) => ({
-        ...prev,
-        [attempt.id]:
-          err instanceof Error ? err.message : 'Failed to explain code',
-      }));
-    } finally {
-      setExplainingId(null);
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to update hidden status',
+      );
     }
   };
 
@@ -320,9 +344,9 @@ export function CodebookPage({
     selectedLang === 'all' ? 'All Languages' : getLanguageOption(selectedLang).label;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-7">
+    <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-semibold tracking-tight">Codebook</h1>
@@ -336,23 +360,53 @@ export function CodebookPage({
             )}
           </div>
           <p className="text-sm text-muted-foreground">
-            Your coded solutions in solve order — open any card in Zen Mode for distraction-free revision.
+            Browse in List, Cards, or Single Focus — or open Zen Mode for full-screen revision.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* 3-Way View Switcher */}
+          <div className="inline-flex items-center rounded-lg border border-border bg-muted/30 p-0.5">
+            {(
+              [
+                { id: 'cards', label: 'Cards', icon: LayoutGrid },
+                { id: 'list', label: 'List', icon: LayoutList },
+                { id: 'single', label: 'Single Focus', icon: BookOpen },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = viewMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setViewMode(opt.id)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                    active
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           {(hiddenCount > 0 || showHidden) && (
             <Button
               type="button"
               size="sm"
-              variant={showHidden ? 'secondary' : 'ghost'}
-              className="text-xs text-muted-foreground hover:text-foreground"
+              variant={showHidden ? 'secondary' : 'outline'}
+              className="h-8 text-xs"
               onClick={() => setShowHidden((prev) => !prev)}
             >
               {showHidden ? (
                 <>
                   <Eye className="h-3.5 w-3.5 text-sky-400" />
-                  Back to Visible ({codedEntries.length - hiddenCount})
+                  Visible ({codedEntries.length - hiddenCount})
                 </>
               ) : (
                 <>
@@ -367,6 +421,7 @@ export function CodebookPage({
             type="button"
             size="sm"
             variant="outline"
+            className="h-8 text-xs"
             onClick={() =>
               setSortOrder((prev) =>
                 prev === 'chronological' ? 'latest' : 'chronological',
@@ -383,19 +438,28 @@ export function CodebookPage({
             <Button
               type="button"
               size="sm"
-              className="border border-indigo-500/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25"
               variant="outline"
+              className="h-8 border-indigo-500/40 bg-indigo-500/15 text-xs text-indigo-300 hover:bg-indigo-500/25"
               onClick={() => {
-                const firstId = visibleEntries[0]?.attempt.id;
-                if (firstId) setZenAttemptId(firstId);
+                const targetId =
+                  viewMode === 'single' && singleEntry
+                    ? singleEntry.attempt.id
+                    : visibleEntries[0]?.attempt.id;
+                if (targetId) setZenAttemptId(targetId);
               }}
             >
               <Maximize2 className="h-3.5 w-3.5" />
-              Zen Revise
+              Zen Mode
             </Button>
           )}
         </div>
       </div>
+
+      {actionError && (
+        <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-400">
+          Could not update submission: {actionError}
+        </div>
+      )}
 
       {/* Subtle Gemini Key Setup Notice */}
       {aiStatus.checked && !aiReady && (
@@ -403,7 +467,7 @@ export function CodebookPage({
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
             <span className="text-muted-foreground">
-              Add your free <strong className="text-foreground">Gemini 3.5 Flash Lite</strong> API key in Account to enable 1-click AI code explanations.
+              Add your free <strong className="text-foreground">Gemini 3.5 Flash Lite</strong> API key in Account to enable AI summaries and coach chat.
             </span>
           </div>
           <Button
@@ -416,18 +480,45 @@ export function CodebookPage({
         </div>
       )}
 
-      {/* Clean Filter Bar */}
+      {/* Search + Date Filter + Language & Tag Filters */}
       {codedEntries.length > 0 && (
         <div className="space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative max-w-md flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search problem, #tag, AI summary, or code..."
-                className="pl-9"
-              />
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <div className="relative min-w-[220px] max-w-md flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search problem, #tag, date (Dec 19), summary, or code..."
+                  className="pl-9"
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex items-center">
+                  <Calendar className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    aria-label="Filter by submission date"
+                    className="h-9 w-40 pl-8 text-xs"
+                  />
+                </div>
+                {selectedDate && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => setSelectedDate('')}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Clear Date
+                  </Button>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -445,12 +536,12 @@ export function CodebookPage({
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
                       active
-                        ? 'border-primary/50 bg-primary/15 text-primary'
+                        ? getLanguagePillClass(lang.id)
                         : 'border-border/80 bg-transparent text-muted-foreground hover:text-foreground',
                     )}
                   >
                     <span>{lang.label}</span>
-                    <span className="font-mono text-[10px] opacity-70">{count}</span>
+                    <span className="font-mono text-[10px] opacity-75">{count}</span>
                   </button>
                 );
               })}
@@ -464,13 +555,13 @@ export function CodebookPage({
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
                   selectedLang === 'all'
-                    ? 'border-primary/50 bg-primary/15 text-primary'
+                    ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
                     : 'border-border/80 bg-transparent text-muted-foreground hover:text-foreground',
                 )}
               >
                 <span>All</span>
-                <span className="font-mono text-[10px] opacity-70">
-                  {codedEntries.length}
+                <span className="font-mono text-[10px] opacity-75">
+                  {visibleByHiddenState.length}
                 </span>
               </button>
             </div>
@@ -488,7 +579,7 @@ export function CodebookPage({
                 className={cn(
                   'rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors',
                   selectedTag === 'all'
-                    ? 'bg-primary/15 text-primary'
+                    ? 'bg-sky-500/15 text-sky-300'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -509,7 +600,7 @@ export function CodebookPage({
                   )}
                 >
                   #{tag}
-                  <span className="opacity-60">{count}</span>
+                  <span className="opacity-65">{count}</span>
                 </button>
               ))}
             </div>
@@ -517,7 +608,7 @@ export function CodebookPage({
         </div>
       )}
 
-      {/* Solutions List */}
+      {/* Empty State */}
       {visibleEntries.length === 0 ? (
         <EmptyState
           icon={<Code2 className="h-5 w-5 text-sky-400" />}
@@ -534,12 +625,14 @@ export function CodebookPage({
             codedEntries.length === 0
               ? 'Write or paste code inside any Problem Workspace (or sync via the LeetCode Chrome Extension) to build your Codebook.'
               : showHidden
-                ? 'Submissions you hide in Codebook will appear here if you ever want to restore them.'
+                ? 'Submissions you hide in Codebook appear here if you ever want to restore them.'
                 : visibleByHiddenState.length === 0
                   ? `You hid ${hiddenCount} coded submission${hiddenCount === 1 ? '' : 's'} from your main Codebook.`
-                  : selectedLang !== 'all' && visibleByHiddenState.length > 0
-                    ? `You have ${visibleByHiddenState.length} coded solution${visibleByHiddenState.length === 1 ? '' : 's'} in other languages.`
-                    : 'Try clearing your search or tag filter.'
+                  : selectedDate
+                    ? `No solutions found for ${formatDisplayDate(selectedDate)} with the active filters.`
+                    : selectedLang !== 'all' && visibleByHiddenState.length > 0
+                      ? `You have ${visibleByHiddenState.length} coded solution${visibleByHiddenState.length === 1 ? '' : 's'} across all languages.`
+                      : 'Try clearing your search, date, or tag filter.'
           }
           action={
             codedEntries.length === 0 ? (
@@ -562,6 +655,7 @@ export function CodebookPage({
                 variant="outline"
                 onClick={() => {
                   setSearch('');
+                  setSelectedDate('');
                   setSelectedTag('all');
                   setSelectedLang('all');
                 }}
@@ -571,18 +665,218 @@ export function CodebookPage({
             )
           }
         />
+      ) : viewMode === 'single' && singleEntry ? (
+        /* SINGLE FOCUS VIEW (Horizontal Nav Inside Page) */
+        <SingleFocusPanel
+          entry={singleEntry}
+          activeIndex={singleIndex}
+          totalCount={visibleEntries.length}
+          theme={theme}
+          copiedId={copiedId}
+          editingNoteId={editingNoteId}
+          noteDraft={noteDraft}
+          savingNoteId={savingNoteId}
+          tagDraft={tagInputById[singleEntry.attempt.id] ?? ''}
+          onChangeIndex={(nextIdx) => {
+            const target = visibleEntries[nextIdx];
+            if (target) setSingleFocusId(target.attempt.id);
+          }}
+          onCopyCode={handleCopyCode}
+          onStartEditNote={(a) => {
+            setEditingNoteId(a.id);
+            setNoteDraft(a.shortNote);
+          }}
+          onCancelEditNote={() => setEditingNoteId(null)}
+          onChangeNoteDraft={setNoteDraft}
+          onSaveNotes={handleSaveNotes}
+          onChangeTagDraft={(val) =>
+            setTagInputById((prev) => ({
+              ...prev,
+              [singleEntry.attempt.id]: val,
+            }))
+          }
+          onAddTag={handleAddTag}
+          onRemoveTag={handleRemoveTag}
+          onToggleHidden={handleToggleHidden}
+          onUpdateAnnotations={onUpdateAnnotations}
+          onOpenZen={() => setZenAttemptId(singleEntry.attempt.id)}
+          onOpenProblem={onOpenProblem}
+        />
+      ) : viewMode === 'list' ? (
+        /* COMPACT LIST VIEW */
+        <div className="overflow-hidden rounded-xl border border-border/80 bg-card/45 divide-y divide-border/60">
+          {visibleEntries.map((entry) => {
+            const { attempt, solveNumber, meta } = entry;
+            const problem = meta?.summary.problem;
+            const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
+            const langOpt = getLanguageOption(attempt.language);
+            const isExpanded = Boolean(expandedIds[attempt.id]);
+            const isMonaco = monacoIds[attempt.id] ?? true;
+
+            return (
+              <div key={attempt.id} className="transition-colors hover:bg-muted/15">
+                <div className="flex flex-col justify-between gap-3 px-4 py-3.5 sm:flex-row sm:items-center">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                    <span className="shrink-0 rounded border border-sky-500/30 bg-sky-500/12 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-sky-400">
+                      #{solveNumber}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSingleFocusId(attempt.id);
+                        setViewMode('single');
+                      }}
+                      className="truncate text-left text-sm font-semibold text-foreground hover:text-indigo-300"
+                    >
+                      {problemTitle}
+                    </button>
+
+                    {problem && (
+                      <span
+                        className={cn(
+                          'font-mono text-[11px] font-semibold',
+                          getDifficultyTextClass(problem.difficulty),
+                        )}
+                      >
+                        {problem.difficulty}
+                      </span>
+                    )}
+
+                    <span
+                      className={cn(
+                        'rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium',
+                        getLanguagePillClass(attempt.language),
+                      )}
+                    >
+                      {langOpt.label}
+                    </span>
+
+                    <Badge
+                      variant={
+                        attempt.outcome === 'Solved'
+                          ? 'success'
+                          : attempt.outcome === 'Partially solved'
+                            ? 'warning'
+                            : 'danger'
+                      }
+                    >
+                      {attempt.outcome}
+                    </Badge>
+
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {formatDisplayDate(attempt.localDate)}
+                    </span>
+
+                    {(attempt.customTags ?? []).map((tag) => (
+                      <span
+                        key={tag}
+                        className={cn(
+                          'rounded-full border px-2 py-0 font-mono text-[10px]',
+                          getTagPillClass(tag),
+                        )}
+                      >
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-indigo-300 hover:bg-indigo-500/15"
+                      onClick={() => setZenAttemptId(attempt.id)}
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" />
+                      Zen
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() =>
+                        setExpandedIds((prev) => ({
+                          ...prev,
+                          [attempt.id]: !prev[attempt.id],
+                        }))
+                      }
+                    >
+                      {isExpanded ? 'Hide Code' : 'Inspect'}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className={cn(
+                        'h-7 gap-1 px-2 text-xs',
+                        attempt.hiddenInCodebook
+                          ? 'text-amber-400'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
+                      onClick={() =>
+                        void handleToggleHidden(attempt, !attempt.hiddenInCodebook)
+                      }
+                    >
+                      {attempt.hiddenInCodebook ? (
+                        <>
+                          <Eye className="h-3.5 w-3.5" />
+                          Unhide
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff className="h-3.5 w-3.5" />
+                          Hide
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <ExpandedSubmissionBody
+                    entry={entry}
+                    theme={theme}
+                    isMonaco={isMonaco}
+                    copiedId={copiedId}
+                    isEditingNotes={editingNoteId === attempt.id}
+                    noteDraft={noteDraft}
+                    savingNoteId={savingNoteId}
+                    onToggleMonaco={() =>
+                      setMonacoIds((prev) => ({
+                        ...prev,
+                        [attempt.id]: !isMonaco,
+                      }))
+                    }
+                    onCopyCode={handleCopyCode}
+                    onStartEditNote={() => {
+                      setEditingNoteId(attempt.id);
+                      setNoteDraft(attempt.shortNote);
+                    }}
+                    onCancelEditNote={() => setEditingNoteId(null)}
+                    onChangeNoteDraft={setNoteDraft}
+                    onSaveNotes={handleSaveNotes}
+                    onUpdateAnnotations={onUpdateAnnotations}
+                    onOpenProblem={onOpenProblem}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
       ) : (
+        /* BREATHABLE CARDS VIEW */
         <div className="space-y-4">
           {visibleEntries.map((entry) => {
             const { attempt, solveNumber, meta } = entry;
             const problem = meta?.summary.problem;
+            const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
             const langOpt = getLanguageOption(attempt.language);
             const codeLines = (attempt.solutionCode ?? '').split('\n');
             const isExpanded = Boolean(expandedIds[attempt.id]);
-            const isMonaco = Boolean(monacoIds[attempt.id]);
-            const isEditingNotes = editingNoteId === attempt.id;
-            const isExplaining = explainingId === attempt.id;
-            const explainError = explainErrors[attempt.id];
+            const isMonaco = monacoIds[attempt.id] ?? true;
             const tagDraft = tagInputById[attempt.id] ?? '';
 
             return (
@@ -590,7 +884,6 @@ export function CodebookPage({
                 key={attempt.id}
                 className="rounded-xl border border-border/80 bg-card/45 transition-colors hover:border-border"
               >
-                {/* Breathable Card Summary Row */}
                 <div className="space-y-3.5 p-5 sm:p-6">
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                     <div className="min-w-0 space-y-1.5">
@@ -599,19 +892,16 @@ export function CodebookPage({
                           #{solveNumber}
                         </span>
 
-                        {problem ? (
-                          <button
-                            type="button"
-                            onClick={() => setZenAttemptId(attempt.id)}
-                            className="text-left text-base font-semibold tracking-tight text-foreground transition-colors hover:text-indigo-300"
-                          >
-                            {problem.title}
-                          </button>
-                        ) : (
-                          <span className="text-base font-semibold text-foreground">
-                            {attempt.problemId.replace(/^prob-/, '')}
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSingleFocusId(attempt.id);
+                            setViewMode('single');
+                          }}
+                          className="text-left text-base font-semibold tracking-tight text-foreground transition-colors hover:text-indigo-300"
+                        >
+                          {problemTitle}
+                        </button>
 
                         <span
                           className={cn(
@@ -659,7 +949,6 @@ export function CodebookPage({
                       </div>
                     </div>
 
-                    {/* Minimal Primary Actions */}
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                       <Button
                         type="button"
@@ -702,18 +991,13 @@ export function CodebookPage({
                         size="sm"
                         variant="ghost"
                         className={cn(
-                          'h-8 gap-1 px-2 text-xs',
+                          'h-8 gap-1 px-2.5 text-xs',
                           attempt.hiddenInCodebook
                             ? 'text-amber-400 hover:text-amber-300'
                             : 'text-muted-foreground hover:text-foreground',
                         )}
                         onClick={() =>
                           void handleToggleHidden(attempt, !attempt.hiddenInCodebook)
-                        }
-                        title={
-                          attempt.hiddenInCodebook
-                            ? 'Unhide submission in Codebook'
-                            : 'Hide submission from Codebook'
                         }
                       >
                         {attempt.hiddenInCodebook ? (
@@ -722,7 +1006,10 @@ export function CodebookPage({
                             Unhide
                           </>
                         ) : (
-                          <EyeOff className="h-3.5 w-3.5" />
+                          <>
+                            <EyeOff className="h-3.5 w-3.5" />
+                            Hide
+                          </>
                         )}
                       </Button>
 
@@ -748,7 +1035,6 @@ export function CodebookPage({
                     </div>
                   </div>
 
-                  {/* Clean AI Summary or Short Note Glance */}
                   {attempt.aiSummary ? (
                     <p className="text-sm leading-relaxed text-muted-foreground">
                       {attempt.aiSummary}
@@ -759,7 +1045,6 @@ export function CodebookPage({
                     </p>
                   ) : null}
 
-                  {/* Minimal Tag Row */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                     {(attempt.customTags ?? []).map((tag) => (
                       <span
@@ -817,203 +1102,32 @@ export function CodebookPage({
                   </div>
                 </div>
 
-                {/* Expanded Inline Detail (Clean Generous Spacing) */}
                 {isExpanded && (
-                  <div className="grid grid-cols-1 gap-6 border-t border-border/60 px-5 py-6 sm:px-6 lg:grid-cols-12 lg:gap-8">
-                    {/* Code Column */}
-                    <div className="flex flex-col gap-3 lg:col-span-6">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-mono font-medium text-muted-foreground">
-                          {langOpt.label} Solution
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-[11px]"
-                            onClick={() =>
-                              setMonacoIds((prev) => ({
-                                ...prev,
-                                [attempt.id]: !prev[attempt.id],
-                              }))
-                            }
-                          >
-                            {isMonaco ? 'Plain View' : 'Monaco View'}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-[11px]"
-                            onClick={() =>
-                              void handleCopyCode(attempt.id, attempt.solutionCode!)
-                            }
-                          >
-                            {copiedId === attempt.id ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-500" />
-                                Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                Copy
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      </div>
-
-                      {isMonaco ? (
-                        <CodeEditor
-                          value={attempt.solutionCode ?? ''}
-                          language={attempt.language ?? 'javascript'}
-                          theme={theme}
-                          readOnly
-                          height="300px"
-                        />
-                      ) : (
-                        <div className="max-h-[340px] overflow-auto rounded-lg bg-background/80 p-4 font-mono text-xs leading-relaxed">
-                          {codeLines.map((lineText, idx) => (
-                            <div key={idx} className="flex gap-3">
-                              <span className="w-6 shrink-0 select-none text-right text-muted-foreground/45">
-                                {idx + 1}
-                              </span>
-                              <span className="whitespace-pre text-foreground">
-                                {lineText || ' '}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {attempt.referenceLinks && attempt.referenceLinks.length > 0 && (
-                        <ReferenceLinkList links={attempt.referenceLinks} />
-                      )}
-                    </div>
-
-                    {/* AI & Rich Revision Notes Column */}
-                    <div className="flex flex-col gap-6 lg:col-span-6">
-                      {/* AI Breakdown */}
-                      <div className="space-y-2.5 rounded-xl border border-sky-500/20 bg-sky-500/5 p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sky-400">
-                            <Sparkles className="h-3.5 w-3.5" />
-                            AI Walkthrough
-                          </span>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-xs text-sky-400 hover:text-sky-300"
-                            disabled={isExplaining}
-                            onClick={() => void handleExplainWithAi(entry)}
-                          >
-                            {isExplaining ? (
-                              <>
-                                <RefreshCw className="h-3 w-3 animate-spin" />
-                                Generating...
-                              </>
-                            ) : attempt.codeExplanation ? (
-                              'Regenerate'
-                            ) : (
-                              'Explain with Gemini'
-                            )}
-                          </Button>
-                        </div>
-
-                        {explainError && (
-                          <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-400">
-                            {explainError}
-                          </p>
-                        )}
-
-                        {attempt.codeExplanation ? (
-                          <FormattedNotes content={attempt.codeExplanation} />
-                        ) : (
-                          <p className="text-xs text-muted-foreground">
-                            Generate an AI walkthrough &amp; complexity note tailored to your exact code.
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Rich Revision Notes */}
-                      <div className="space-y-2.5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
-                            <NotebookPen className="h-3.5 w-3.5" />
-                            My Revision Notes
-                          </span>
-                          {!isEditingNotes && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => {
-                                setEditingNoteId(attempt.id);
-                                setNoteDraft(attempt.shortNote);
-                              }}
-                            >
-                              <Edit3 className="h-3 w-3" />
-                              {attempt.shortNote ? 'Edit' : 'Add Notes'}
-                            </Button>
-                          )}
-                        </div>
-
-                        {isEditingNotes ? (
-                          <div className="space-y-2.5">
-                            <RichTextNoteEditor
-                              value={noteDraft}
-                              onChange={setNoteDraft}
-                              rows={5}
-                            />
-                            <div className="flex items-center justify-end gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setEditingNoteId(null)}
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={savingNoteId === attempt.id}
-                                onClick={() => void handleSaveNotes(attempt.id, noteDraft)}
-                              >
-                                {savingNoteId === attempt.id ? 'Saving...' : 'Save Notes'}
-                              </Button>
-                            </div>
-                          </div>
-                        ) : attempt.shortNote.trim() ? (
-                          <FormattedNotes content={attempt.shortNote} />
-                        ) : (
-                          <p className="text-xs text-muted-foreground">
-                            Add formatted notes, ==highlights==, or &gt; callouts to revise quickly days later.
-                          </p>
-                        )}
-                      </div>
-
-                      {problem && (
-                        <div className="border-t border-border/60 pt-3">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                            onClick={() =>
-                              onOpenProblem(meta!.summary, false, attempt.id)
-                            }
-                          >
-                            Open in Problem Workspace →
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  <ExpandedSubmissionBody
+                    entry={entry}
+                    theme={theme}
+                    isMonaco={isMonaco}
+                    copiedId={copiedId}
+                    isEditingNotes={editingNoteId === attempt.id}
+                    noteDraft={noteDraft}
+                    savingNoteId={savingNoteId}
+                    onToggleMonaco={() =>
+                      setMonacoIds((prev) => ({
+                        ...prev,
+                        [attempt.id]: !isMonaco,
+                      }))
+                    }
+                    onCopyCode={handleCopyCode}
+                    onStartEditNote={() => {
+                      setEditingNoteId(attempt.id);
+                      setNoteDraft(attempt.shortNote);
+                    }}
+                    onCancelEditNote={() => setEditingNoteId(null)}
+                    onChangeNoteDraft={setNoteDraft}
+                    onSaveNotes={handleSaveNotes}
+                    onUpdateAnnotations={onUpdateAnnotations}
+                    onOpenProblem={onOpenProblem}
+                  />
                 )}
               </article>
             );
@@ -1021,20 +1135,18 @@ export function CodebookPage({
         </div>
       )}
 
-      {/* VS Code-style Full-Screen Zen Revision Mode */}
+      {/* Full-Screen VS Code Zen Mode */}
       {zenIndex >= 0 && (
         <CodebookZenView
           entries={visibleEntries}
           activeIndex={zenIndex}
           theme={theme}
-          explainingId={explainingId}
-          explainError={explainErrors[visibleEntries[zenIndex]?.attempt.id ?? '']}
           onChangeIndex={(nextIdx) => {
             const next = visibleEntries[nextIdx];
             if (next) setZenAttemptId(next.attempt.id);
           }}
           onClose={() => setZenAttemptId(null)}
-          onExplainWithAi={handleExplainWithAi}
+          onUpdateAnnotations={onUpdateAnnotations}
           onAddTag={handleAddTag}
           onRemoveTag={handleRemoveTag}
           onSaveNote={handleSaveNotes}
@@ -1042,6 +1154,523 @@ export function CodebookPage({
           onOpenProblem={onOpenProblem}
         />
       )}
+    </div>
+  );
+}
+
+interface ExpandedSubmissionBodyProps {
+  entry: CodebookEntry;
+  theme: ThemeMode;
+  isMonaco: boolean;
+  copiedId: string | null;
+  isEditingNotes: boolean;
+  noteDraft: string;
+  savingNoteId: string | null;
+  onToggleMonaco: () => void;
+  onCopyCode: (id: string, code: string) => Promise<void>;
+  onStartEditNote: () => void;
+  onCancelEditNote: () => void;
+  onChangeNoteDraft: (next: string) => void;
+  onSaveNotes: (id: string, text: string) => Promise<void>;
+  onUpdateAnnotations: CodebookPageProps['onUpdateAnnotations'];
+  onOpenProblem: CodebookPageProps['onOpenProblem'];
+}
+
+function ExpandedSubmissionBody({
+  entry,
+  theme,
+  isMonaco,
+  copiedId,
+  isEditingNotes,
+  noteDraft,
+  savingNoteId,
+  onToggleMonaco,
+  onCopyCode,
+  onStartEditNote,
+  onCancelEditNote,
+  onChangeNoteDraft,
+  onSaveNotes,
+  onUpdateAnnotations,
+  onOpenProblem,
+}: ExpandedSubmissionBodyProps) {
+  const { attempt, meta } = entry;
+  const problem = meta?.summary.problem;
+  const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
+  const langOpt = getLanguageOption(attempt.language);
+  const codeLines = (attempt.solutionCode ?? '').split('\n');
+
+  return (
+    <div className="grid grid-cols-1 gap-6 border-t border-border/60 px-5 py-6 sm:px-6 lg:grid-cols-12 lg:gap-8">
+      {/* Code Column (Monaco Default) */}
+      <div className="flex flex-col gap-3 lg:col-span-6">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-mono font-medium text-muted-foreground">
+            {langOpt.label} Solution ({codeLines.length} lines)
+          </span>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-[11px]"
+              onClick={onToggleMonaco}
+            >
+              {isMonaco ? 'Plain View' : 'Monaco View'}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-[11px]"
+              onClick={() => void onCopyCode(attempt.id, attempt.solutionCode!)}
+            >
+              {copiedId === attempt.id ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-500" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  Copy
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {isMonaco ? (
+          <CodeEditor
+            value={attempt.solutionCode ?? ''}
+            language={attempt.language ?? 'javascript'}
+            theme={theme}
+            readOnly
+            height="360px"
+          />
+        ) : (
+          <div className="max-h-[380px] overflow-auto rounded-lg border border-border/60 bg-background/85 p-4 font-mono text-xs leading-relaxed">
+            {codeLines.map((lineText, idx) => (
+              <div key={idx} className="flex gap-3">
+                <span className="w-6 shrink-0 select-none text-right text-muted-foreground/45">
+                  {idx + 1}
+                </span>
+                <span className="whitespace-pre text-foreground">
+                  {lineText || ' '}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {attempt.referenceLinks && attempt.referenceLinks.length > 0 && (
+          <ReferenceLinkList links={attempt.referenceLinks} />
+        )}
+      </div>
+
+      {/* Right Column: Large Revision Notes + AI Coach Chat */}
+      <div className="flex flex-col gap-5 lg:col-span-6">
+        <div className="space-y-2.5 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
+              <NotebookPen className="h-3.5 w-3.5" />
+              My Revision Notes
+            </span>
+            {!isEditingNotes && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                onClick={onStartEditNote}
+              >
+                <Edit3 className="h-3 w-3" />
+                {attempt.shortNote ? 'Edit Notes' : 'Write Notes'}
+              </Button>
+            )}
+          </div>
+
+          {isEditingNotes ? (
+            <div className="space-y-3">
+              <RichTextNoteEditor
+                value={noteDraft}
+                onChange={onChangeNoteDraft}
+                rows={10}
+                minHeightClass="min-h-[250px]"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={onCancelEditNote}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={savingNoteId === attempt.id}
+                  onClick={() => void onSaveNotes(attempt.id, noteDraft)}
+                >
+                  {savingNoteId === attempt.id ? 'Saving...' : 'Save Notes'}
+                </Button>
+              </div>
+            </div>
+          ) : attempt.shortNote.trim() ? (
+            <div className="rounded-lg bg-background/40 p-3.5">
+              <FormattedNotes content={attempt.shortNote} />
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Click <strong className="text-foreground">Write Notes</strong> for a full-size editor with highlights, callouts, and code blocks.
+            </p>
+          )}
+        </div>
+
+        <CodeAiChatPanel
+          attempt={attempt}
+          problemTitle={problemTitle}
+          difficulty={problem?.difficulty}
+          onUpdateAnnotations={onUpdateAnnotations}
+        />
+
+        {problem && (
+          <div>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => onOpenProblem(meta!.summary, false, attempt.id)}
+            >
+              Open in Problem Workspace →
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface SingleFocusPanelProps {
+  entry: CodebookEntry;
+  activeIndex: number;
+  totalCount: number;
+  theme: ThemeMode;
+  copiedId: string | null;
+  editingNoteId: string | null;
+  noteDraft: string;
+  savingNoteId: string | null;
+  tagDraft: string;
+  onChangeIndex: (next: number) => void;
+  onCopyCode: (id: string, code: string) => Promise<void>;
+  onStartEditNote: (attempt: ProblemAttempt) => void;
+  onCancelEditNote: () => void;
+  onChangeNoteDraft: (val: string) => void;
+  onSaveNotes: (id: string, text: string) => Promise<void>;
+  onChangeTagDraft: (val: string) => void;
+  onAddTag: (attempt: ProblemAttempt, raw: string) => Promise<void>;
+  onRemoveTag: (attempt: ProblemAttempt, tag: string) => Promise<void>;
+  onToggleHidden: (attempt: ProblemAttempt, hidden: boolean) => Promise<void>;
+  onUpdateAnnotations: CodebookPageProps['onUpdateAnnotations'];
+  onOpenZen: () => void;
+  onOpenProblem: CodebookPageProps['onOpenProblem'];
+}
+
+function SingleFocusPanel({
+  entry,
+  activeIndex,
+  totalCount,
+  theme,
+  copiedId,
+  editingNoteId,
+  noteDraft,
+  savingNoteId,
+  tagDraft,
+  onChangeIndex,
+  onCopyCode,
+  onStartEditNote,
+  onCancelEditNote,
+  onChangeNoteDraft,
+  onSaveNotes,
+  onChangeTagDraft,
+  onAddTag,
+  onRemoveTag,
+  onToggleHidden,
+  onUpdateAnnotations,
+  onOpenZen,
+  onOpenProblem,
+}: SingleFocusPanelProps) {
+  const { attempt, solveNumber, meta } = entry;
+  const problem = meta?.summary.problem;
+  const problemTitle = problem?.title ?? attempt.problemId.replace(/^prob-/, '');
+  const langOpt = getLanguageOption(attempt.language);
+  const isEditingNotes = editingNoteId === attempt.id;
+
+  return (
+    <div className="space-y-5 rounded-xl border border-border/80 bg-card/45 p-5 sm:p-6">
+      {/* Single-Page Horizontal Navigation Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <span className="rounded-md border border-sky-500/30 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-400">
+            #{solveNumber}
+          </span>
+          <h2 className="text-lg font-semibold tracking-tight">{problemTitle}</h2>
+          {problem && (
+            <span
+              className={cn(
+                'font-mono text-xs font-semibold',
+                getDifficultyTextClass(problem.difficulty),
+              )}
+            >
+              {problem.difficulty}
+            </span>
+          )}
+          <span
+            className={cn(
+              'rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium',
+              getLanguagePillClass(attempt.language),
+            )}
+          >
+            {langOpt.label}
+          </span>
+          <span className="font-mono text-xs text-muted-foreground">
+            {formatDisplayDate(attempt.localDate)}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-0.5 rounded-lg border border-border bg-muted/30 p-0.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={activeIndex <= 0}
+              onClick={() => onChangeIndex(activeIndex - 1)}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Prev
+            </Button>
+            <span className="px-2 font-mono text-xs text-muted-foreground">
+              {activeIndex + 1} / {totalCount}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={activeIndex >= totalCount - 1}
+              onClick={() => onChangeIndex(activeIndex + 1)}
+            >
+              Next
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-8 gap-1 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() =>
+              void onToggleHidden(attempt, !attempt.hiddenInCodebook)
+            }
+          >
+            {attempt.hiddenInCodebook ? (
+              <>
+                <Eye className="h-3.5 w-3.5 text-amber-400" />
+                Unhide
+              </>
+            ) : (
+              <>
+                <EyeOff className="h-3.5 w-3.5" />
+                Hide
+              </>
+            )}
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 gap-1.5 border-indigo-500/35 bg-indigo-500/10 text-xs text-indigo-300 hover:bg-indigo-500/20"
+            onClick={onOpenZen}
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            Zen Mode
+          </Button>
+        </div>
+      </div>
+
+      {/* Main Split Workspace */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="flex flex-col gap-3 lg:col-span-6">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-mono text-muted-foreground">
+              {langOpt.label} • Confidence {attempt.confidence}/5
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              onClick={() => void onCopyCode(attempt.id, attempt.solutionCode!)}
+            >
+              {copiedId === attempt.id ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy
+                </>
+              )}
+            </Button>
+          </div>
+          <CodeEditor
+            value={attempt.solutionCode ?? ''}
+            language={attempt.language ?? 'javascript'}
+            theme={theme}
+            readOnly
+            height="540px"
+          />
+        </div>
+
+        <div className="flex flex-col gap-5 lg:col-span-6">
+          {/* Tags */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(attempt.customTags ?? []).map((tag) => (
+              <span
+                key={tag}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs',
+                  getTagPillClass(tag),
+                )}
+              >
+                #{tag}
+                <button
+                  type="button"
+                  onClick={() => void onRemoveTag(attempt, tag)}
+                  aria-label={`Remove tag ${tag}`}
+                  className="rounded-full p-0.5 hover:bg-black/20"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void onAddTag(attempt, tagDraft);
+              }}
+              className="inline-flex items-center gap-1"
+            >
+              <Input
+                value={tagDraft}
+                onChange={(e) => onChangeTagDraft(e.target.value)}
+                placeholder="+ add tag"
+                className="h-7 w-28 border-dashed bg-transparent px-2 font-mono text-xs"
+              />
+              {tagDraft.trim() && (
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 w-7 p-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </form>
+          </div>
+
+          {/* Spacious Notes */}
+          <div className="space-y-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
+                <NotebookPen className="h-3.5 w-3.5" />
+                My Revision Notes
+              </span>
+              {!isEditingNotes && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => onStartEditNote(attempt)}
+                >
+                  <Edit3 className="h-3 w-3" />
+                  {attempt.shortNote ? 'Edit Notes' : 'Write Notes'}
+                </Button>
+              )}
+            </div>
+
+            {isEditingNotes ? (
+              <div className="space-y-3">
+                <RichTextNoteEditor
+                  value={noteDraft}
+                  onChange={onChangeNoteDraft}
+                  rows={12}
+                  minHeightClass="min-h-[280px]"
+                />
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={onCancelEditNote}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingNoteId === attempt.id}
+                    onClick={() => void onSaveNotes(attempt.id, noteDraft)}
+                  >
+                    {savingNoteId === attempt.id ? 'Saving...' : 'Save Notes'}
+                  </Button>
+                </div>
+              </div>
+            ) : attempt.shortNote.trim() ? (
+              <div className="rounded-lg bg-background/40 p-4">
+                <FormattedNotes content={attempt.shortNote} />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onStartEditNote(attempt)}
+                className="w-full rounded-lg border border-dashed border-amber-500/30 bg-background/30 p-5 text-left text-xs text-muted-foreground hover:border-amber-400/50 hover:text-foreground"
+              >
+                Click to write detailed revision notes in a spacious rich-text pad...
+              </button>
+            )}
+          </div>
+
+          <CodeAiChatPanel
+            attempt={attempt}
+            problemTitle={problemTitle}
+            difficulty={problem?.difficulty}
+            onUpdateAnnotations={onUpdateAnnotations}
+          />
+
+          {meta && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="w-fit px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => onOpenProblem(meta.summary, false, attempt.id)}
+            >
+              Open in Problem Workspace →
+            </Button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

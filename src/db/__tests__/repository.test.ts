@@ -215,14 +215,19 @@ describe('DsaRepository & IndexedDB persistence', () => {
     await repo.updateAttemptAnnotations(attempt.id, {
       customTags: ['hash-map', 'interview-classic'],
       shortNote: 'Updated **rich** note\n> Edge case: duplicate values',
-      aiSummary: 'Updated Gemini 2.5 summary',
+      aiSummary: 'Updated Gemini summary',
+      aiChat: [
+        { role: 'user', content: 'Why is this O(n)?' },
+        { role: 'assistant', content: 'Single pass over nums with O(1) map lookup.' },
+      ],
       hiddenInCodebook: true,
     });
 
     const reloaded = await testDb.problemAttempts.get(attempt.id);
     expect(reloaded?.customTags).toEqual(['hash-map', 'interview-classic']);
     expect(reloaded?.shortNote).toBe('Updated **rich** note\n> Edge case: duplicate values');
-    expect(reloaded?.aiSummary).toBe('Updated Gemini 2.5 summary');
+    expect(reloaded?.aiSummary).toBe('Updated Gemini summary');
+    expect(reloaded?.aiChat).toHaveLength(2);
     expect(reloaded?.hiddenInCodebook).toBe(true);
     expect(reloaded?.codeExplanation).toBe(
       '- Track each seen number\n- Return pair when complement matches',

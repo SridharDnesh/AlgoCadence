@@ -106,6 +106,12 @@ export const ReferenceLinkSchema = z.object({
   kind: z.enum(['youtube', 'article']).optional(),
 });
 
+export const CodeChatMessageSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string(),
+  createdAt: z.string().optional(),
+});
+
 export const ProblemAttemptSchema = z.object({
   id: z.string().min(1),
   problemId: z.string().min(1),
@@ -135,6 +141,7 @@ export const ProblemAttemptSchema = z.object({
   customTags: z.array(z.string()).optional(),
   aiSummary: z.string().optional(),
   codeExplanation: z.string().optional(),
+  aiChat: z.array(CodeChatMessageSchema).optional(),
   hiddenInCodebook: z.boolean().optional(),
   additionalNotes: z.string().optional(),
 });

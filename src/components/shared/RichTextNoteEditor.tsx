@@ -18,6 +18,7 @@ interface RichTextNoteEditorProps {
   onChange: (next: string) => void;
   placeholder?: string;
   rows?: number;
+  minHeightClass?: string;
 }
 
 /**
@@ -28,7 +29,8 @@ export function RichTextNoteEditor({
   value,
   onChange,
   placeholder = 'Write revision notes, edge cases, or key tricks...\n- **Invariant**: ...\n> Tip: ==Always check empty input==',
-  rows = 5,
+  rows = 8,
+  minHeightClass = 'min-h-[220px]',
 }: RichTextNoteEditorProps) {
   const [previewMode, setPreviewMode] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -170,7 +172,7 @@ export function RichTextNoteEditor({
       </div>
 
       {previewMode ? (
-        <div className="min-h-[120px] p-3">
+        <div className={cn('p-4 overflow-y-auto max-h-[60vh]', minHeightClass)}>
           {value.trim() ? (
             <FormattedNotes content={value} />
           ) : (
@@ -186,7 +188,10 @@ export function RichTextNoteEditor({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="rounded-none border-0 bg-transparent px-3 py-2.5 text-sm leading-relaxed focus-visible:ring-0"
+          className={cn(
+            'resize-y rounded-none border-0 bg-transparent px-4 py-3 text-sm leading-relaxed focus-visible:ring-0',
+            minHeightClass,
+          )}
         />
       )}
     </div>

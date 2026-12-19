@@ -83,6 +83,7 @@ interface DbAttemptRow {
   custom_tags?: string[] | null;
   ai_summary?: string | null;
   code_explanation?: string | null;
+  ai_chat?: import('@/types/domain').CodeChatMessage[] | null;
   hidden_in_codebook?: boolean | null;
   is_revision_attempt: boolean;
   revealed_previous_solution: boolean;
@@ -145,6 +146,10 @@ function mapAttempt(row: DbAttemptRow): ProblemAttempt {
         : undefined,
     aiSummary: row.ai_summary ?? undefined,
     codeExplanation: row.code_explanation ?? undefined,
+    aiChat:
+      Array.isArray(row.ai_chat) && row.ai_chat.length > 0
+        ? row.ai_chat
+        : undefined,
     hiddenInCodebook: Boolean(row.hidden_in_codebook),
     isRevisionAttempt: row.is_revision_attempt,
     revealedPreviousSolution: row.revealed_previous_solution,
@@ -463,6 +468,7 @@ export async function updateCloudAttemptAnnotations(
     customTags?: string[];
     aiSummary?: string;
     codeExplanation?: string;
+    aiChat?: import('@/types/domain').CodeChatMessage[];
     hiddenInCodebook?: boolean;
   },
 ): Promise<void> {
@@ -480,6 +486,9 @@ export async function updateCloudAttemptAnnotations(
   }
   if (patch.codeExplanation !== undefined) {
     payload.code_explanation = patch.codeExplanation.trim() || null;
+  }
+  if (patch.aiChat !== undefined) {
+    payload.ai_chat = patch.aiChat;
   }
   if (patch.hiddenInCodebook !== undefined) {
     payload.hidden_in_codebook = patch.hiddenInCodebook;

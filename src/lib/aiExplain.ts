@@ -1,5 +1,9 @@
 import { supabase } from '@/lib/supabase';
-import type { Difficulty, ProgrammingLanguage } from '@/types/domain';
+import type {
+  CodeChatMessage,
+  Difficulty,
+  ProgrammingLanguage,
+} from '@/types/domain';
 
 const GEMINI_STORAGE_KEY = 'algocadence-gemini-key';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -30,6 +34,26 @@ function getExplainEndpoint(): string {
     throw new Error('Cloud backend URL is not configured.');
   }
   return `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/explain-code`;
+}
+
+async function buildAiHeaders(): Promise<Record<string, string>> {
+  const localKey = getSavedGeminiKey().trim();
+  let accessToken = '';
+  if (supabase) {
+    const { data } = await supabase.auth.getSession();
+    accessToken = data.session?.access_token ?? '';
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+  if (localKey) {
+    headers['x-gemini-key'] = localKey;
+  }
+  return headers;
 }
 
 export async function checkAiExplainerStatus(): Promise<{
@@ -71,34 +95,19 @@ export async function generateCodeExplanation(params: {
   language?: ProgrammingLanguage;
   solutionCode: string;
   attemptId?: string;
+  mode?: 'summary' | 'full';
 }): Promise<{
   shortDescription: string;
   explanation: string;
   model: string;
 }> {
-  const localKey = getSavedGeminiKey().trim();
-
-  let accessToken = '';
-  if (supabase) {
-    const { data } = await supabase.auth.getSession();
-    accessToken = data.session?.access_token ?? '';
-  }
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  }
-  if (localKey) {
-    headers['x-gemini-key'] = localKey;
-  }
-
+  const headers = await buildAiHeaders();
   const res = await fetch(getExplainEndpoint(), {
     method: 'POST',
     headers,
     body: JSON.stringify({
       action: 'explain',
+      mode: params.mode ?? 'full',
       problemTitle: params.problemTitle,
       difficulty: params.difficulty,
       language: params.language ?? 'javascript',
@@ -121,6 +130,57 @@ export async function generateCodeExplanation(params: {
   return {
     shortDescription: payload.shortDescription ?? '',
     explanation: payload.explanation ?? '',
+    model: payload.model ?? 'gemini-3.5-flash-lite',
+  };
+}
+
+export async function askCodeFollowUp(params: {
+  problemTitle: string;
+  difficulty?: Difficulty;
+  language?: ProgrammingLanguage;
+  solutionCode: string;
+  attemptId?: string;
+  aiSummary?: string;
+  codeExplanation?: string;
+  history: CodeChatMessage[];
+  question: string;
+}): Promise<{
+  reply: string;
+  history: CodeChatMessage[];
+  model: string;
+}> {
+  const headers = await buildAiHeaders();
+  const res = await fetch(getExplainEndpoint(), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      action: 'chat',
+      problemTitle: params.problemTitle,
+      difficulty: params.difficulty,
+      language: params.language ?? 'javascript',
+      solutionCode: params.solutionCode,
+      attemptId: params.attemptId,
+      aiSummary: params.aiSummary,
+      codeExplanation: params.codeExplanation,
+      history: params.history,
+      question: params.question,
+    }),
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as {
+    reply?: string;
+    history?: CodeChatMessage[];
+    model?: string;
+    error?: string;
+  };
+
+  if (!res.ok) {
+    throw new Error(payload.error || `AI chat failed (${res.status})`);
+  }
+
+  return {
+    reply: payload.reply ?? '',
+    history: payload.history ?? params.history,
     model: payload.model ?? 'gemini-3.5-flash-lite',
   };
 }

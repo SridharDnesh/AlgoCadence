@@ -81,6 +81,12 @@ export interface ReferenceLink {
   kind?: 'youtube' | 'article';
 }
 
+export interface CodeChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt?: string;
+}
+
 export interface ProblemAttempt {
   id: string;
   problemId: string;
@@ -112,6 +118,7 @@ export interface ProblemAttempt {
   customTags?: string[];
   aiSummary?: string;
   codeExplanation?: string;
+  aiChat?: CodeChatMessage[];
   hiddenInCodebook?: boolean;
   additionalNotes?: string;
 }

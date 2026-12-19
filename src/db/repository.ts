@@ -217,6 +217,7 @@ export class DsaRepository {
       customTags?: string[];
       aiSummary?: string;
       codeExplanation?: string;
+      aiChat?: import('@/types/domain').CodeChatMessage[];
       hiddenInCodebook?: boolean;
     },
   ): Promise<void> {
@@ -235,6 +236,9 @@ export class DsaRepository {
     }
     if (patch.codeExplanation !== undefined) {
       updatePayload.codeExplanation = patch.codeExplanation.trim() || undefined;
+    }
+    if (patch.aiChat !== undefined) {
+      updatePayload.aiChat = patch.aiChat.length > 0 ? patch.aiChat : undefined;
     }
     if (patch.hiddenInCodebook !== undefined) {
       updatePayload.hiddenInCodebook = patch.hiddenInCodebook;
